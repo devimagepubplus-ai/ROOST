@@ -239,6 +239,10 @@ class PlaylistService {
     final int space = s.indexOf(RegExp(r'\s'));
     if (space > 0) s = s.substring(0, space);
     if (s.isEmpty) return null;
+    // Un mot seul sans « / » ni « . » (« Voici », « Merci »...) est du texte
+    // ordinaire d'une page, pas une URL relative : on le rejette pour
+    // laisser le secours par extraction d'URLs faire son travail.
+    if (!s.contains('/') && !s.contains('.')) return null;
     try {
       final Uri uri = Uri.parse(s);
       if (uri.hasScheme) {
