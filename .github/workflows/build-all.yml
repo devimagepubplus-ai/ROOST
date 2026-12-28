@@ -36,7 +36,7 @@ jobs:
         run: bash tool/bootstrap.sh
 
       - name: Dépendances
-        run: flutter pub get
+        run: python3 tool/pub_get.py
 
       - name: Tests (parseur de playlist)
         run: flutter test
@@ -70,7 +70,7 @@ jobs:
         run: ./tool/bootstrap.ps1
 
       - name: Dépendances
-        run: flutter pub get
+        run: python tool/pub_get.py
 
       - name: Build Windows release
         run: flutter build windows --release
@@ -101,7 +101,7 @@ jobs:
         run: bash tool/bootstrap.sh
 
       - name: Dépendances
-        run: flutter pub get
+        run: python3 tool/pub_get.py
 
       - name: Build Linux release
         run: flutter build linux --release
