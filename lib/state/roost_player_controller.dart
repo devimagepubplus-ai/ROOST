@@ -10,7 +10,7 @@ import '../models/media_item.dart';
 import '../services/playlist_service.dart';
 import '../services/settings_service.dart';
 
-enum RepeatMode { off, all, one }
+enum RoostRepeatMode { off, all, one }
 
 enum RoostStatus {
   idle,
@@ -73,7 +73,7 @@ class RoostPlayerController extends ChangeNotifier {
   RoostStatus _status = RoostStatus.idle;
   String? _errorMessage;
   String? _sourceUrl;
-  RepeatMode _repeatMode = RepeatMode.off;
+  RoostRepeatMode _repeatMode = RoostRepeatMode.off;
   bool _shuffle = false;
   bool _wantPlay = false;
   bool _disposed = false;
@@ -102,7 +102,7 @@ class RoostPlayerController extends ChangeNotifier {
   RoostStatus get status => _status;
   String? get errorMessage => _errorMessage;
   String? get sourceUrl => _sourceUrl;
-  RepeatMode get repeatMode => _repeatMode;
+  RoostRepeatMode get repeatMode => _repeatMode;
   bool get shuffle => _shuffle;
   bool get wantPlay => _wantPlay;
   int get reconnectAttempts => _reconnectAttempts;
@@ -148,8 +148,8 @@ class RoostPlayerController extends ChangeNotifier {
     try {
       volumeNotifier.value = await _settings.volume();
       final int repeat = await _settings.repeatIndex();
-      _repeatMode = RepeatMode.values[
-          repeat.clamp(0, RepeatMode.values.length - 1)];
+      _repeatMode = RoostRepeatMode.values[
+          repeat.clamp(0, RoostRepeatMode.values.length - 1)];
       _imageSeconds = await _settings.imageSeconds();
       _sourceUrl = await _settings.lastSourceUrl();
       await _player.setVolume(volumeNotifier.value);
@@ -346,15 +346,15 @@ class RoostPlayerController extends ChangeNotifier {
     await _player.seek(target);
   }
 
-  void setRepeatMode(RepeatMode mode) {
+  void setRepeatMode(RoostRepeatMode mode) {
     _repeatMode = mode;
     unawaited(_settings.saveRepeatIndex(mode.index));
     notifyListeners();
   }
 
   void cycleRepeatMode() {
-    final int next = (_repeatMode.index + 1) % RepeatMode.values.length;
-    setRepeatMode(RepeatMode.values[next]);
+    final int next = (_repeatMode.index + 1) % RoostRepeatMode.values.length;
+    setRepeatMode(RoostRepeatMode.values[next]);
   }
 
   void setShuffle(bool value) {
@@ -380,14 +380,14 @@ class RoostPlayerController extends ChangeNotifier {
     unawaited(_settings.saveLastPositionMs(0));
 
     switch (_repeatMode) {
-      case RepeatMode.one:
+      case RoostRepeatMode.one:
         // On rouvre le même contenu (marche aussi pour les flux).
         unawaited(_openCurrent());
         break;
-      case RepeatMode.all:
+      case RoostRepeatMode.all:
         next();
         break;
-      case RepeatMode.off:
+      case RoostRepeatMode.off:
         if (_currentIndex < _items.length - 1) {
           next();
         } else {
@@ -406,7 +406,7 @@ class RoostPlayerController extends ChangeNotifier {
     if (item == null || !item.isImage || !_wantPlay || _disposed) return;
     _imageTimer = Timer(Duration(seconds: _imageSeconds), () {
       if (_disposed || !_wantPlay) return;
-      if (_repeatMode == RepeatMode.one) {
+      if (_repeatMode == RoostRepeatMode.one) {
         _startImageTimer();
       } else {
         next();

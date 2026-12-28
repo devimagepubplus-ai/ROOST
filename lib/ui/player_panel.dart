@@ -279,7 +279,7 @@ class PlayerPanel extends StatelessWidget {
                     '${_repeatLabel(controller.repeatMode)}',
                 icon: Icon(
                   _repeatIcon(controller.repeatMode),
-                  color: controller.repeatMode == RepeatMode.off
+                  color: controller.repeatMode == RoostRepeatMode.off
                       ? Colors.white54
                       : Colors.white,
                 ),
@@ -423,24 +423,24 @@ class PlayerPanel extends StatelessWidget {
     );
   }
 
-  IconData _repeatIcon(RepeatMode mode) {
+  IconData _repeatIcon(RoostRepeatMode mode) {
     switch (mode) {
-      case RepeatMode.off:
+      case RoostRepeatMode.off:
         return Icons.repeat;
-      case RepeatMode.all:
+      case RoostRepeatMode.all:
         return Icons.repeat_on;
-      case RepeatMode.one:
+      case RoostRepeatMode.one:
         return Icons.repeat_one_on;
     }
   }
 
-  String _repeatLabel(RepeatMode mode) {
+  String _repeatLabel(RoostRepeatMode mode) {
     switch (mode) {
-      case RepeatMode.off:
+      case RoostRepeatMode.off:
         return 'désactivée';
-      case RepeatMode.all:
+      case RoostRepeatMode.all:
         return 'toute la liste';
-      case RepeatMode.one:
+      case RoostRepeatMode.one:
         return 'contenu actuel';
     }
   }
