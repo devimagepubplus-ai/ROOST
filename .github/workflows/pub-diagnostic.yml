@@ -1,0 +1,36 @@
+name: Diagnostic pub get (temporaire)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Versions et pub get remontés en annotations
+        shell: bash
+        run: |
+          flutter --version | head -n 4 | while IFS= read -r line; do
+            safe=$(printf '%s' "$line" | sed 's/%/PERCENT/g')
+            echo "::notice title=version::$safe"
+          done
+          set +e
+          OUT=$(flutter pub get 2>&1)
+          CODE=$?
+          echo "$OUT"
+          echo "::notice title=pub-get-exit::$CODE"
+          if [ "$CODE" -ne 0 ]; then
+            echo "$OUT" | tail -n 30 | while IFS= read -r line; do
+              safe=$(printf '%s' "$line" | sed 's/%/PERCENT/g')
+              echo "::error title=pub-get::$safe"
+            done
+          fi
+          exit "$CODE"
