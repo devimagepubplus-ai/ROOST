@@ -1,0 +1,31 @@
+name: roost
+description: "ROOST — lecteur multimédia en ligne 24h/24 pour Android, Android TV, Windows et Linux. Lit les contenus (vidéo, audio, image, flux) d'un lien HTTPS contenant des liens HTTP."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.4'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Lecteur multimédia basé sur mpv : flux HTTP/HLS, MKV, MP4, MP3, FLAC,
+  # sous-titres, reprise après coupure. Fonctionne sur Android/TV, Windows, Linux.
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_video: ^1.0.8
+  # Récupération du lien HTTPS (playlist .m3u/.m3u8 ou liste de liens).
+  http: ^1.2.2
+  # Mémorisation locale (dernier lien, dernière chaîne, volume...).
+  shared_preferences: ^2.3.3
+  # Écran toujours allumé pendant la lecture (usage TV / affichage 24h/24).
+  wakelock_plus: ^1.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

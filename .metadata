@@ -1,0 +1,36 @@
+# This file tracks properties of this Flutter project.
+# Used by Flutter tool to assess capabilities and perform upgrades better.
+#
+# This file is created using the "flutter create" command. If you
+# regenerate the platform folders with tool/bootstrap.sh, this file
+# is updated to match your installed Flutter version.
+version:
+  revision: "fd84ba6db81a704a5cc59ea539c3ecc244c930b3"
+  channel: "stable"
+
+project_type: app
+
+migration:
+  platforms:
+    - platform: root
+      create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+      base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+    - platform: android
+      create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+      base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+    - platform: linux
+      create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+      base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+    - platform: windows
+      create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+      base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+
+  unmanaged_files:
+    - 'lib/main.dart'
+    - 'lib/models/media_item.dart'
+    - 'lib/services/playlist_service.dart'
+    - 'lib/services/settings_service.dart'
+    - 'lib/state/roost_player_controller.dart'
+    - 'lib/ui/home_screen.dart'
+    - 'lib/ui/player_panel.dart'
+    - 'pubspec.yaml'

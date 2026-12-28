@@ -1,0 +1,113 @@
+name: Build ROOST (Android / Android TV / Windows / Linux)
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-tv:
+    name: Android + Android TV (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # Régénère android/ avec la version de Flutter du runner,
+      # puis applique la configuration Android TV.
+      - name: Préparer les plateformes
+        run: bash tool/bootstrap.sh
+
+      - name: Dépendances
+        run: flutter pub get
+
+      - name: Tests (parseur de playlist)
+        run: flutter test
+
+      - name: Analyse statique (informatif)
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: Build APK release (par ABI, dont arm64 pour TV)
+        run: flutter build apk --release --split-per-abi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roost-android-tv-apk
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Préparer les plateformes
+        shell: pwsh
+        run: ./tool/bootstrap.ps1
+
+      - name: Dépendances
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roost-windows
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+
+  linux:
+    name: Linux (binaire)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dépendances système Linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Préparer les plateformes
+        run: bash tool/bootstrap.sh
+
+      - name: Dépendances
+        run: flutter pub get
+
+      - name: Build Linux release
+        run: flutter build linux --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roost-linux
+          path: build/linux/x64/release/bundle/
+          if-no-files-found: error
