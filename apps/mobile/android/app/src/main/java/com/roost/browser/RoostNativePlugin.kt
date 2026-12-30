@@ -328,7 +328,7 @@ class RoostNativePlugin : Plugin() {
         try {
             val config = Config.parse(BufferedReader(StringReader(configText)))
             val backend = wgBackend ?: GoBackend(context).also { wgBackend = it }
-            backend.setTunnel(wgTunnel, Tunnel.State.UP, config)
+            backend.setState(wgTunnel, Tunnel.State.UP, config)
             wgConnected = true
             pendingWgConfigText = null
             val status = tunnelStatus(true, "wireguard", "Tunnel WireGuard actif")
@@ -345,7 +345,7 @@ class RoostNativePlugin : Plugin() {
     @PluginMethod
     fun stopWireGuard(call: PluginCall) {
         try {
-            wgBackend?.setTunnel(wgTunnel, Tunnel.State.DOWN, null)
+            wgBackend?.setState(wgTunnel, Tunnel.State.DOWN, null)
         } catch (e: Exception) {
             android.util.Log.w("RoostNative", "WireGuard stop", e)
         }
