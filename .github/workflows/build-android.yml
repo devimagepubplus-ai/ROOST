@@ -87,6 +87,17 @@ jobs:
           sed -i "s/com.wireguard.android:tunnel:[0-9.]*/com.wireguard.android:tunnel:$WG_VERSION/" apps/mobile/android/app/build.gradle
           grep -n "wireguard" apps/mobile/android/app/build.gradle
 
+      - name: Diagnostic API WireGuard et WebKit
+        run: |
+          curl -fsSL https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/1.0.20260102/tunnel-1.0.20260102.aar -o /tmp/tunnel.aar
+          mkdir -p /tmp/tunnel && cd /tmp/tunnel && unzip -qo /tmp/tunnel.aar classes.jar
+          jar tf classes.jar | grep -E "backend/Tunnel" | while IFS= read -r c; do echo "::notice::WGCLASS $c"; done
+          javap -classpath classes.jar com.wireguard.android.backend.Tunnel | while IFS= read -r l; do echo "::notice::WG $l"; done
+          curl -fsSL https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.12.1/webkit-1.12.1.aar -o /tmp/webkit.aar
+          mkdir -p /tmp/webkit && cd /tmp/webkit && unzip -qo /tmp/webkit.aar classes.jar
+          jar tf classes.jar | grep -i proxy | while IFS= read -r c; do echo "::notice::WKCLASS $c"; done
+          javap -classpath classes.jar androidx.webkit.WebViewCompat | grep -i proxy | while IFS= read -r l; do echo "::notice::WK $l"; done
+
       - name: Compiler l’APK debug
         working-directory: apps/mobile/android
         run: |

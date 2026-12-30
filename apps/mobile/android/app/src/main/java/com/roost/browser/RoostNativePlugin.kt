@@ -20,7 +20,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResult
 import androidx.webkit.ProxyConfig
-import androidx.webkit.ProxyControllerCallback
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getcapacitor.BridgeWebViewClient
@@ -216,43 +215,59 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
+    /**
+     * Applique le proxy via réflexion : la signature exacte de
+     * WebViewCompat.setProxyOverride varie selon les versions d'androidx.webkit,
+     * on construit donc les arguments selon les types déclarés de la méthode.
+     */
+    private fun invokeProxyOverride(webView: WebView, config: ProxyConfig): Boolean {
+        val compatClass = WebViewCompat::class.java
+        val setMethod = compatClass.methods
+            .filter { it.name == "setProxyOverride" }
+            .maxByOrNull { it.parameterCount }
+            ?: return false
+        val executor = Executor { r -> r.run() }
+        val args = setMethod.parameterTypes.map { param ->
+            when {
+                WebView::class.java.isAssignableFrom(param) -> webView
+                param == ProxyConfig::class.java -> config
+                param == Executor::class.java -> executor
+                param.isInterface -> JavaProxy.newProxyInstance(
+                    param.classLoader, arrayOf(param)
+                ) { _, _, _ -> null }
+                else -> null
+            }
+        }.toTypedArray()
+        setMethod.invoke(null, *args)
+        return true
+    }
+
+    private fun clearProxyOverride(webView: WebView): Boolean {
+        val compatClass = WebViewCompat::class.java
+        val clearMethod = compatClass.methods.firstOrNull { it.name == "clearProxyOverride" }
+            ?: return false
+        clearMethod.invoke(null, webView)
+        return true
+    }
+
     private fun applyProxyToWebView(webView: WebView): Boolean {
         return try {
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
                 return false
             }
             val rule = proxyRule()
-            val executor = Executor { r -> r.run() }
             if (rule == null) {
-                // Proxy désactivé : on retire la règle en réappliquant une config vide
-                // via clear si disponible, sinon on laisse l'état précédent.
-                try {
-                    val clearMethod = WebViewCompat::class.java.getMethod(
-                        "clearProxyOverride", WebView::class.java
-                    )
-                    clearMethod.invoke(null, webView)
-                } catch (e: Exception) {
-                    val empty = ProxyConfig.Builder().build()
-                    WebViewCompat.setProxyOverride(webView, empty, executor, noopProxyCallback())
+                if (clearProxyOverride(webView)) {
+                    return true
                 }
-                return true
+                return invokeProxyOverride(webView, ProxyConfig.Builder().build())
             }
-            val config = ProxyConfig.Builder()
-                .addProxyRule(rule)
-                .build()
-            WebViewCompat.setProxyOverride(webView, config, executor, noopProxyCallback())
-            true
+            val config = ProxyConfig.Builder().addProxyRule(rule).build()
+            invokeProxyOverride(webView, config)
         } catch (e: Exception) {
-            android.util.Log.w("RoostNative", "setProxyOverride failed", e)
+            android.util.Log.w("RoostNative", "proxy override failed", e)
             false
         }
-    }
-
-    private fun noopProxyCallback(): ProxyControllerCallback {
-        return JavaProxy.newProxyInstance(
-            ProxyControllerCallback::class.java.classLoader,
-            arrayOf(ProxyControllerCallback::class.java)
-        ) { _, _, _ -> null } as ProxyControllerCallback
     }
 
     /* ---------------- WireGuard (VPN) ---------------- */
