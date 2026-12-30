@@ -172,22 +172,21 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          profile: pixel_6
           emulator-boot-timeout: 600
-          disable-animations: true
           script: |
+            set +e
+            echo "::notice::stage=script-demarre"
+            ls -la apk/
             adb install apk/*.apk
-            adb shell am start -W -n com.roost.browser/com.roost.browser.MainActivity || true
+            echo "::notice::stage=installe rc=$?"
+            adb shell am start -W -n com.roost.browser/com.roost.browser.MainActivity
+            echo "::notice::stage=lance rc=$?"
             sleep 30
-            PID=$(adb shell pidof com.roost.browser || true)
+            PID=$(adb shell pidof com.roost.browser)
+            echo "::notice::stage=pid pid=[$PID]"
             if [ -z "$PID" ]; then
-              echo "ECHEC: processus absent apres lancement (crash au démarrage)"
-              adb logcat -d -t 800 | grep -iE "FATAL EXCEPTION|AndroidRuntime|Process: com.roost" | head -40
-              CRASH=$(adb logcat -d | grep -A 22 "FATAL EXCEPTION" | head -26 | tr '\n' ' ' | cut -c1-1200)
-              echo "::error::Crash demarrage ROOST: $CRASH"
+              CRASH=$(adb logcat -d | grep -A 22 "FATAL EXCEPTION" | head -26 | tr "\n" " " | cut -c1-1200)
+              echo "::error::Crash au demarrage: $CRASH"
               exit 1
             fi
-            echo "OK: processus vivant, pid=$PID"
-            FOCUS=$(adb shell dumpsys window windows | grep -i mCurrentFocus | head -1)
-            echo "::notice::Fenetre active: $FOCUS"
-            adb shell dumpsys activity activities | grep -m1 topResumedActivity || true
+            echo "::notice::OK processus vivant pid=$PID"
