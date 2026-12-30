@@ -1,0 +1,41 @@
+# ROOST Browser — Audit des demandes approuvées
+
+État au 30/12/2026, après les releases `android-test-20` et `desktop-test-10`.
+Site de téléchargement : **https://roost-browser.vercel.app**
+
+## Demandes approuvées → état
+
+| # | Demande | État |
+|---|---------|------|
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-20`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-10`), builds CI GitHub Actions pour les trois |
+| 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
+| 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
+| 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
+| 5 | Menu « ⋯ » en feuille coulissante (Retour/Suivant/Rafraîchir/Signets + lignes Nouvel onglet, Signets, Histoire, Téléchargements, Paramètres) | ✅ |
+| 6 | Écran « Onglets ouverts » complet (aperçu par onglet, fermeture, « + Nouvel onglet ») | ✅ |
+| 7 | Page Paramètres complète en cartes (GÉNÉRAL, LECTURE, NAVIGATEUR…) sans section abonnement ni longs textes | ✅ |
+| 8 | Bouclier/VPN : carte de statut façon capture ; vrai tunnel privé (relais auto-hébergeable + WireGuard), sinon suppression — ici le tunnel existe | ✅ tunnel relais + WireGuard ; pas de VPN tiers « 1 clic » |
+| 9 | Aucun zoom possible (pinch/doubletap bloqués au niveau gestes, pas seulement CSS) | ✅ |
+| 10 | Pas de fonction de collage manuel de lien m3u ; détection automatique des flux + lecteur intégré (HLS/DASH, qualité, plein écran) | ✅ |
+| 11 | Historique propre façon VYPN : un seul lien direct par site (pas d'intermédiaires de recherche), favicon et titre du site final | ✅ (test-19) |
+| 12 | Restauration de session : rouvrir l'app ramène à la page en cours | ✅ (test-19) |
+| 13 | Barre de navigation qui s'éclipse pendant la lecture, sans décalage ni espace vide ni bande noire | ✅ corrigé (test-20) : alignement réel de la vue native + plein écran quand la barre est éclipsée |
+| 14 | Contenu mixte (flux http dans les pages https) : ne plus tomber sur la page d'erreur en changeant de contenu | ✅ réglages appliqués dès la création des vues + rechargement auto si le réglage change (test-19) — à confirmer sur l'appareil |
+| 15 | Adaptation par appareil, dont **détection automatique du mode Android TV** | ✅ |
+| 16 | Adaptation à l'écran du téléphone ; valider une URL ne ferme plus l'app | ✅ (crash corrigé depuis test-13, confirmé par l'utilisateur) |
+| 17 | Site de téléchargement hébergé sur **Vercel**, toutes plateformes avec liens directs | ✅ https://roost-browser.vercel.app |
+| 18 | Lecture audio/vidéo en arrière-plan | ❌ **Retirée (test-20)** à la demande de l'utilisateur : la lecture se met en pause au changement d'onglet et à la sortie de l'app |
+
+## Builds & publication
+
+- **Android / Android TV** : workflow `.github/workflows/build-android.yml`, APK debug publié à chaque push contenant `[release-android]`.
+- **Windows / Linux** : workflow `.github/workflows/build-desktop.yml`, installeurs publiés à chaque push contenant `[release-desktop]`.
+- **macOS** : configuration electron-builder prête (`dist:mac`, dmg) mais pas encore de build CI.
+- **Site** : projet Vercel `roost-browser`, sources dans `site/` (page statique ; liens à mettre à jour à chaque nouvelle release).
+
+## Limites connues
+
+- Les installeurs/APK sont des **builds de test non signés** : SmartScreen (Windows) et « sources inconnues » (Android) avertiront au premier lancement.
+- Le dépôt GitHub est **privé** : les liens de téléchargement (site Vercel inclus) exigent un compte GitHub ayant accès au dépôt. Rendre le dépôt public rendrait les téléchargements accessibles à tous.
+- L'aperçu des onglets utilise le favicon du site (pas de capture d'écran de la page).
+- Diagnostic intégré : Réglages → Diagnostic → « Générer le journal » (journal JS + journal natif Android).

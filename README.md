@@ -81,21 +81,33 @@ npm run dev:web                     # terminal 1 (Vite sur :5173)
 ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # terminal 2
 ```
 
-### Android / Android TV — APK de test téléchargeable
+### Téléchargement — toutes les plateformes
 
-Un APK de test (debug) est publié automatiquement à chaque release CI :
+**Site officiel : https://roost-browser.vercel.app** (liens directs ci-dessous)
 
-- **Téléchargement direct** : https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-19/ROOST-Browser-debug.apk
-- **Page de la release** : https://github.com/devimagepubplus-ai/ROOST/releases/tag/android-test-19
+- **Android / Android TV (APK)** :
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-20/ROOST-Browser-debug.apk
+- **Windows (installeur .exe)** :
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-Setup-1.0.0.exe
+- **Linux (AppImage portable)** :
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-1.0.0-x86_64.AppImage
+- **Linux (paquet .deb)** :
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-1.0.0-amd64.deb
+- **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
-> Le dépôt est privé : ouvrez ces liens connecté avec le compte GitHub propriétaire.
-> Sur le téléphone : autorisez « Installer depuis des sources inconnues » pour le
-> navigateur/carrier utilisé, puis ouvrez l’APK. Sur Android TV : envoyez
-> l’APK via `adb install ROOST-Browser-debug.apk` ou une clé USB.
+> Le dépôt est privé : les liens de téléchargement exigent un compte GitHub
+> ayant accès au dépôt (rendre le dépôt public les ouvrirait à tous).
+> Android : autorisez « Installer depuis des sources inconnues », puis ouvrez
+> l’APK. Android TV : `adb install ROOST-Browser-debug.apk` ou clé USB.
+> Windows : installeur non signé — SmartScreen peut avertir (« Informations
+> complémentaires » → « Exécuter »). Linux AppImage : `chmod +x` puis lancer.
 
 Le workflow `.github/workflows/build-android.yml` compile l’APK sur GitHub
 Actions (JDK 17, SDK Android 34) ; un push dont le message contient
 `[release-android]` publie une nouvelle release `android-test-<n>`.
+Le workflow `.github/workflows/build-desktop.yml` compile les installeurs
+Windows/Linux ; un push contenant `[release-desktop]` publie une release
+`desktop-test-<n>`. Voir [`AUDIT.md`](AUDIT.md) pour l’état des demandes.
 
 ### Android / Android TV (Capacitor) — compilation locale
 
