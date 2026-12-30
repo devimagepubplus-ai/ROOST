@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 30/12/2026, après les releases `android-test-20` et `desktop-test-12`.
+État au 30/12/2026, après les releases `android-test-21` et `desktop-test-13`.
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-20`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-12`), builds CI GitHub Actions pour toutes les plateformes |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-21`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-13`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -25,6 +25,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 16 | Adaptation à l'écran du téléphone ; valider une URL ne ferme plus l'app | ✅ (crash corrigé depuis test-13, confirmé par l'utilisateur) |
 | 17 | Site de téléchargement hébergé sur **Vercel**, toutes plateformes avec liens directs | ✅ https://roost-browser.vercel.app |
 | 18 | Lecture audio/vidéo en arrière-plan | ❌ **Retirée (test-20)** à la demande de l'utilisateur : la lecture se met en pause au changement d'onglet et à la sortie de l'app |
+| 19 | Mises à jour fluides des apps installées + liens du site toujours récents | ✅ (depuis test-21/test-13) : l’app vérifie discrètement (1×/24 h) la dernière release et propose la mise à jour ; le site résout la dernière release à chaque visite. Nécessite le dépôt public pour l’API GitHub (sinon inactif, sans erreur) |
 
 ## Builds & publication
 
@@ -35,6 +36,6 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 ## Limites connues
 
 - Les installeurs/APK sont des **builds de test non signés** : SmartScreen (Windows) et « sources inconnues » (Android) avertiront au premier lancement.
-- Le dépôt GitHub est **privé** : les liens de téléchargement (site Vercel inclus) exigent un compte GitHub ayant accès au dépôt. Rendre le dépôt public rendrait les téléchargements accessibles à tous.
+- Le dépôt GitHub est **privé** : les liens de téléchargement (site Vercel inclus) exigent un compte GitHub ayant accès au dépôt. Le rendre public (réglage manuel dans GitHub) activerait aussi les téléchargements directs pour tous et la vérification automatique des mises à jour dans l’app.
 - L'aperçu des onglets utilise le favicon du site (pas de capture d'écran de la page).
 - Diagnostic intégré : Réglages → Diagnostic → « Générer le journal » (journal JS + journal natif Android).

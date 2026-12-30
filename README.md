@@ -86,19 +86,22 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 **Site officiel : https://roost-browser.vercel.app** (liens directs ci-dessous)
 
 - **Android / Android TV (APK)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-20/ROOST-Browser-debug.apk
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-21/ROOST-Browser-debug.apk
 - **Windows (installeur .exe)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-12/ROOST-Browser-Setup-1.0.0.exe
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-13/ROOST-Browser-Setup-1.0.0.exe
 - **Linux (AppImage portable)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-12/ROOST-Browser-1.0.0-x86_64.AppImage
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-13/ROOST-Browser-1.0.0-x86_64.AppImage
 - **Linux (paquet .deb)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-12/ROOST-Browser-1.0.0-amd64.deb
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-13/ROOST-Browser-1.0.0-amd64.deb
 - **macOS (image .dmg, Apple Silicon)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-12/ROOST-Browser-1.0.0-arm64.dmg
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-13/ROOST-Browser-1.0.0-arm64.dmg
 - **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
 > Le dépôt est privé : les liens de téléchargement exigent un compte GitHub
-> ayant accès au dépôt (rendre le dépôt public les ouvrirait à tous).
+> ayant accès au dépôt. Le rendre public (Settings → Danger Zone → Change
+> visibility) activerait en plus les téléchargements directs pour tous, les
+> liens du site toujours à jour, et la vérification automatique des mises à
+> jour dans l’app (bannière discrète une fois par jour).
 > Android : autorisez « Installer depuis des sources inconnues », puis ouvrez
 > l’APK. Android TV : `adb install ROOST-Browser-debug.apk` ou clé USB.
 > Windows : installeur non signé — SmartScreen peut avertir (« Informations
