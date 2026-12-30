@@ -37,6 +37,7 @@ import com.wireguard.config.Config
 import java.io.BufferedReader
 import java.io.StringReader
 import java.lang.reflect.Proxy as JavaProxy
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
 /**
@@ -53,8 +54,45 @@ class RoostNativePlugin : Plugin() {
 
     private data class TabView(val id: String, val webView: WebView, var faviconDataUrl: String? = null)
 
-    private val tabs = mutableMapOf<String, TabView>()
-    private val seenStreams = mutableMapOf<String, Long>()
+    private val tabs = ConcurrentHashMap<String, TabView>()
+    private val seenStreams = ConcurrentHashMap<String, Long>()
+    // Dernier URL principal par onglet, mis à jour sur le thread UI uniquement.
+    // shouldInterceptRequest (thread d'arrière-plan) ne doit JAMAIS toucher
+    // aux WebView ni à des maps non protégées : c'était la cause du crash.
+    private val lastUrlByTab = ConcurrentHashMap<String, String>()
+
+    private val diagLog = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+    private fun diag(tag: String, msg: String) {
+        try {
+            val line = "${System.currentTimeMillis()} [$tag] $msg"
+            diagLog.add(line)
+            while (diagLog.size > 150) diagLog.removeAt(0)
+            android.util.Log.i("RoostNative", "[$tag] $msg")
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
+    private fun notifySafe(event: String, data: JSObject) {
+        try {
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                notifyListeners(event, data)
+            } else {
+                activity.runOnUiThread { notifyListeners(event, data) }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "notifySafe $event failed", e)
+        }
+    }
+
+    @PluginMethod
+    fun getDiagnosticLog(call: PluginCall) {
+        val ret = JSObject()
+        val snapshot = synchronized(diagLog) { diagLog.toList() }
+        ret.put("log", snapshot.joinToString("\n"))
+        call.resolve(ret)
+    }
 
     @Volatile private var mixedContent = true
     @Volatile private var ignoreCertErrors = false
@@ -82,6 +120,7 @@ class RoostNativePlugin : Plugin() {
 
     override fun load() {
         super.load()
+        diag("load", "plugin chargé")
         // WebView principale (interface) : contenu mixte + certificats selon réglages.
         try {
             val bridgeWebView = bridge.webView
@@ -112,6 +151,7 @@ class RoostNativePlugin : Plugin() {
         autoplayEnabled = call.getBoolean("autoplay", true) ?: true
         keepAwakeEnabled = call.getBoolean("keepAwake", false) ?: false
         customUserAgent = call.getString("userAgent")?.takeIf { it.isNotBlank() }
+        diag("configure", "mixed=$mixedContent certs=$ignoreCertErrors autoplay=$autoplayEnabled keepAwake=$keepAwakeEnabled")
 
         activity.runOnUiThread {
             try {
@@ -170,6 +210,7 @@ class RoostNativePlugin : Plugin() {
         s.builtInZoomControls = true
         s.displayZoomControls = false
         s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.textZoom = 100
         s.mediaPlaybackRequiresUserGesture = !autoplayEnabled
         @Suppress("DEPRECATION")
         s.mixedContentMode = if (mixedContent) {
@@ -426,6 +467,7 @@ class RoostNativePlugin : Plugin() {
 
         activity.runOnUiThread {
             try {
+            diag("createTab", "id=$id url=$url")
             val webView = WebView(activity)
             applyBaseSettings(webView.settings)
             try {
@@ -464,6 +506,7 @@ class RoostNativePlugin : Plugin() {
         val h = (call.getDouble("height") ?: 0.0).toFloat()
         activity.runOnUiThread {
             try {
+            diag("showTab", "id=$id")
             for ((tabId, tab) in tabs) {
                 tab.webView.visibility = if (tabId == id) View.VISIBLE else View.GONE
             }
@@ -517,6 +560,7 @@ class RoostNativePlugin : Plugin() {
                 tabs[id]?.webView?.loadUrl(url)
             } catch (e: Exception) {
                 android.util.Log.e("RoostNative", "navigateTab failed", e)
+                diag("navigate", "echec: ${e.message}")
             }
         }
         val ret = JSObject(); ret.put("ok", true)
@@ -577,6 +621,7 @@ class RoostNativePlugin : Plugin() {
     private fun notifyTab(id: String, loading: Boolean? = null) {
         val tab = tabs[id] ?: return
         val wv = tab.webView
+        wv.url?.let { if (it.isNotBlank()) lastUrlByTab[id] = it }
         val o = JSObject()
         o.put("id", id)
         o.put("url", wv.url ?: "")
@@ -611,13 +656,14 @@ class RoostNativePlugin : Plugin() {
         o.put("pageUrl", pageUrl)
         o.put("kind", kind)
         o.put("detectedAt", now.toDouble())
-        notifyListeners("streamDetected", o)
+        notifySafe("streamDetected", o)
     }
 
     private fun tabClient(id: String): WebViewClient {
         return object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                if (!url.isNullOrBlank()) lastUrlByTab[id] = url
                 notifyTab(id, loading = true)
             }
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -634,7 +680,10 @@ class RoostNativePlugin : Plugin() {
                 error: android.webkit.WebResourceError?
             ) {
                 super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true) notifyTab(id, loading = false)
+                if (request?.isForMainFrame == true) {
+                    diag("pageError", "url=${request?.url} err=${error?.description}")
+                    notifyTab(id, loading = false)
+                }
             }
             override fun onReceivedSslError(
                 view: WebView?,
@@ -648,10 +697,16 @@ class RoostNativePlugin : Plugin() {
                 view: WebView?,
                 request: android.webkit.WebResourceRequest?
             ): android.webkit.WebResourceResponse? {
-                val url = request?.url?.toString()
-                if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                    val tab = tabs[id]
-                    detectStream(url, tab?.webView?.url ?: url)
+                // ATTENTION : thread d'arrière-plan du WebView. Ne jamais toucher
+                // à la WebView (exception "called on wrong thread" = crash de
+                // l'app) ni à des collections non protégées.
+                try {
+                    val url = request?.url?.toString()
+                    if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                        detectStream(url, lastUrlByTab[id] ?: url)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("RoostNative", "shouldInterceptRequest failed", e)
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -663,6 +718,7 @@ class RoostNativePlugin : Plugin() {
                 // Un renderer qui meurt (page lourde ou hôte agressif) ne doit pas
                 // tuer l'application : on recrée la WebView de l'onglet sur place.
                 android.util.Log.w("RoostNative", "RenderProcessGone tab=$id, recréation")
+                diag("renderer", "gone tab=$id, recréation de la vue")
                 try {
                     val tab = tabs[id]
                     val url = tab?.webView?.url ?: "about:blank"

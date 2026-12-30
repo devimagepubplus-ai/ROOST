@@ -22,6 +22,8 @@
 html,
 body,
 #root {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
@@ -1512,5 +1514,52 @@ body.tv-mode .home-hero h1 {
   }
   .home-hero.compact h1 {
     font-size: 27px;
+  }
+}
+
+/* ---------- Correctifs mobile : zoom auto des champs + barre d'outils ---------- */
+@media (max-width: 720px) {
+  .address-input,
+  .home-search input,
+  .stream-form input,
+  .text-input,
+  .text-area {
+    /* >= 16px : évite le zoom automatique au focus sur Android WebView */
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    gap: 2px;
+    padding: 6px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+  .hide-small {
+    display: none !important;
+  }
+  .address-wrap {
+    min-width: 0;
+    height: 38px;
+    padding: 0 10px;
+  }
+  .tab {
+    min-width: 84px;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .home-page {
+    padding: 20px 14px 36px;
+  }
+  .volume-group input[type='range'] {
+    width: 44px;
+  }
+  .time-label {
+    font-size: 12px;
+    margin-left: 4px;
   }
 }

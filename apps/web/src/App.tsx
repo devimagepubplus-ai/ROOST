@@ -202,6 +202,29 @@ function saveJson(key: string, value: unknown): void {
   }
 }
 
+function jlog(msg: string): void {
+  try {
+    const key = 'roost.jlog';
+    const raw = loadJson<Array<{ t: number; msg: string }>>(key, []);
+    raw.push({ t: Date.now(), msg });
+    while (raw.length > 80) raw.shift();
+    saveJson(key, raw);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readJlog(): string {
+  try {
+    const arr = loadJson<Array<{ t: number; msg: string }>>('roost.jlog', []);
+    return arr
+      .map((e) => `${new Date(e.t).toLocaleTimeString('fr-FR')} ${e.msg}`)
+      .join('\n');
+  } catch {
+    return '';
+  }
+}
+
 function isInternal(url: string): boolean {
   return url.startsWith('roost://');
 }
@@ -489,6 +512,7 @@ export default function App() {
   const openInTab = useCallback(
     async (rawUrl: string, activate = true): Promise<string> => {
       const url = normalizeUrl(rawUrl);
+      jlog(`openInTab ${url}`);
       const tab: RoostTab = {
         id: uid('tab'),
         url,
@@ -510,6 +534,7 @@ export default function App() {
           const res = await nativeRef.current
             .createTab({ id: tab.id, url, ...getBounds() })
             .catch(() => null);
+          jlog(`createTab natif ok=${res?.ok}`);
           if (res && res.ok === false) {
             showToast(
               "Impossible d'ouvrir la page : moteur WebView indisponible sur cet appareil ?"
@@ -527,6 +552,7 @@ export default function App() {
   const navigateActive = useCallback(
     async (raw: string) => {
       const url = normalizeUrl(raw);
+      jlog(`navigateActive ${url}`);
       if (!activeTab) {
         await openInTab(url);
         return;
@@ -940,7 +966,7 @@ export default function App() {
           <ChevronLeft size={21} />
         </button>
         <button
-          className="icon-btn"
+          className="icon-btn hide-small"
           data-tv-focus
           onClick={goForward}
           disabled={!activeTab?.canGoForward}
@@ -959,7 +985,7 @@ export default function App() {
           {activeTab?.loading ? <X size={19} /> : <RefreshCw size={18} />}
         </button>
         <button
-          className="icon-btn"
+          className="icon-btn hide-small"
           data-tv-focus
           onClick={() => void openInTab(HOME_URL)}
           title="Accueil ROOST"
@@ -1472,6 +1498,24 @@ function SettingsPanel(props: {
 }) {
   const { settings, onChange } = props;
   const t = settings.tunnel;
+  const [diagText, setDiagText] = useState<string | null>(null);
+
+  const loadDiagnostic = async () => {
+    let nativeLog = '';
+    try {
+      const p = getNativePlugin();
+      if (p) {
+        const res = await p.getDiagnosticLog();
+        nativeLog = res.log || '';
+      }
+    } catch {
+      /* ignore */
+    }
+    jlog('journal de diagnostic généré depuis les réglages');
+    setDiagText(
+      `=== Journal application ===\n${readJlog() || '(vide)'}\n\n=== Journal natif Android ===\n${nativeLog || '(aucun — non Android ou plugin indisponible)'}`
+    );
+  };
   const platform = isNativePlatform()
     ? 'Android / Android TV'
     : getElectronBridge()
@@ -1704,6 +1748,49 @@ function SettingsPanel(props: {
             onChange={(e) => onChange({ maxTabs: Math.max(1, Number(e.target.value) || 1) })}
             data-tv-focus
           />
+        </div>
+
+        <div className="setting-group">
+          <h3>Diagnostic</h3>
+          <p className="setting-desc" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
+            Si l'application se ferme ou se comporte mal, générez le journal et
+            copiez-le pour l'envoyer au développeur. Il contient les dernières
+            opérations (ouvertures d'onglets, erreurs du moteur WebView), sans
+            données personnelles.
+          </p>
+          <button
+            className="mini-btn"
+            onClick={() => void loadDiagnostic()}
+            data-tv-focus
+            style={{ marginTop: 8 }}
+          >
+            Générer le journal
+          </button>
+          {diagText !== null && (
+            <>
+              <textarea
+                className="text-area"
+                readOnly
+                value={diagText}
+                style={{ minHeight: 220, marginTop: 12 }}
+                aria-label="Journal de diagnostic"
+              />
+              <button
+                className="mini-btn"
+                style={{ marginTop: 8 }}
+                data-tv-focus
+                onClick={() => {
+                  try {
+                    void navigator.clipboard?.writeText(diagText);
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+              >
+                Copier le journal
+              </button>
+            </>
+          )}
         </div>
       </div>
     </>
