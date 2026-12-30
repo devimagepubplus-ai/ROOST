@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 30/12/2026, après les releases `android-test-22` et `desktop-test-14`.
+État au 30/12/2026, après les releases `android-test-23` et `desktop-test-18`.
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-22`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-14`), builds CI GitHub Actions pour toutes les plateformes |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-23`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-18`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -26,7 +26,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 17 | Site de téléchargement hébergé sur **Vercel**, toutes plateformes avec liens directs | ✅ https://roost-browser.vercel.app |
 | 18 | Lecture audio/vidéo en arrière-plan | ❌ **Retirée (test-20)** à la demande de l'utilisateur : la lecture se met en pause au changement d'onglet et à la sortie de l'app |
 | 19 | Mises à jour fluides des apps installées + liens du site toujours récents | ✅ (depuis test-21/test-13) : l’app vérifie discrètement (1×/24 h) la dernière release et propose la mise à jour ; le site résout la dernière release à chaque visite. Actif depuis que le dépôt est public (30/12/2026) |
-| 20 | « Aucun lien ne fonctionne sur PC/Linux », navigation privée inactive, barre visible pendant les vidéos | ✅ corrigé (`desktop-test-14` / `android-test-22`) : la vérification de certificat Electron rejetait **tous** les certificats HTTPS (`callback(-2)` signifie « rejeter ») — correction + journaux de chargement permanents ; vraie navigation privée (session éphémère Electron, WebView sans cache Android, historique/restauration ignorés, badge œil) ; plein écran vidéo desktop = barre en `display:none`, aucun espace réservé ; **test fumée CI** (`apps/desktop/scripts/smoke.mjs`) qui lance l’application réelle — y compris l’AppImage packagée sous Linux — et vérifie le chargement d’une page avant publication (best-effort Windows/macOS) |
+| 20 | « Aucun lien ne fonctionne sur PC/Linux », navigation privée inactive, barre visible pendant les vidéos | ✅ corrigé (`desktop-test-18` / `android-test-23`) : la vérification de certificat Electron rejetait **tous** les certificats HTTPS (`callback(-2)` signifie « rejeter ») — correction + journaux de chargement permanents ; vraie navigation privée (session éphémère Electron, WebView sans cache Android, historique/restauration ignorés, badge œil) ; plein écran vidéo desktop = barre en `display:none`, aucun espace réservé ; **test fumée CI** (`apps/desktop/scripts/smoke.mjs`) qui lance l’application réelle — y compris l’AppImage packagée sous Linux — et vérifie le chargement d’une page avant publication — vérifié en CI : PASS 4/4 en non packagé **et** en AppImage packagée, page HTTPS réelle (`example.com`, certificat réel) incluse (best-effort Windows/macOS) |
 
 ## Builds & publication
 
