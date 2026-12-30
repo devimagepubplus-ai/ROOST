@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -6,17 +7,22 @@ import {
   useState
 } from 'react';
 import {
+  ArrowLeft,
   Bookmark,
   ChevronLeft,
   ChevronRight,
   Clock,
   Download,
   ExternalLink,
+  EyeOff,
+  Folder,
   Globe,
   History,
   Home,
   Loader2,
   Lock,
+  MapPin,
+  MoreVertical,
   Music,
   Play,
   Plus,
@@ -25,13 +31,15 @@ import {
   Search,
   Settings as SettingsIcon,
   Shield,
+  Smartphone,
   ShieldCheck,
   Star,
   Trash2,
   Tv,
   Unlock,
   Video,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
@@ -47,6 +55,7 @@ import {
   type HistoryEntry,
   type MediaKind,
   type RoostTab,
+  type SearchEngine,
   type TunnelMode,
   type TunnelStatus
 } from '@roost/core';
@@ -61,6 +70,17 @@ import {
 } from './native';
 
 const HOME_URL = 'roost://home';
+
+function displayAddress(url: string): string {
+  if (isInternal(url)) return '';
+  try {
+    const u = new URL(url);
+    const path = u.pathname && u.pathname !== '/' ? u.pathname : '';
+    return u.hostname.replace(/^www\./, '') + path;
+  } catch {
+    return url;
+  }
+}
 
 function hostOf(url: string): string {
   try {
@@ -254,7 +274,7 @@ function makeHomeTab(): RoostTab {
   };
 }
 
-type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'tabs' | null;
+type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 'tabs' | 'menu' | null;
 
 export default function App() {
   const electronRef = useRef<ElectronBridge | null>(getElectronBridge());
@@ -287,6 +307,11 @@ export default function App() {
     detail: 'Tunnel désactivé'
   });
   const [iframeNonces, setIframeNonces] = useState<Record<string, number>>({});
+  const [vpnOpen, setVpnOpen] = useState(false);
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const chromeTimerRef = useRef<number | null>(null);
+  const overlayOpenRef = useRef(false);
+  const chromeEligibleRef = useRef(false);
 
   const lastSettingsJsonRef = useRef<string>('');
   const lastUrlByTabRef = useRef<Record<string, string>>({});
@@ -303,6 +328,23 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
+  // Barre de navigation éclipse pendant la lecture (façon VYPN) : elle
+  // réapparaît au toucher de la page, puis se masque si rien n'est fait.
+  const pokeChrome = useCallback((ms = 3000) => {
+    setChromeVisible(true);
+    if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
+    chromeTimerRef.current = window.setTimeout(() => {
+      if (chromeEligibleRef.current) setChromeVisible(false);
+    }, ms);
+  }, []);
+
+  const hideChromeSoon = useCallback((ms = 2500) => {
+    if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
+    chromeTimerRef.current = window.setTimeout(() => {
+      if (chromeEligibleRef.current) setChromeVisible(false);
+    }, ms);
+  }, []);
+
   /* ---------- Persistance locale ---------- */
   useEffect(() => saveJson('roost.settings', settings), [settings]);
   useEffect(() => saveJson('roost.bookmarks', bookmarks), [bookmarks]);
@@ -313,6 +355,29 @@ export default function App() {
     document.body.classList.toggle('tv-mode', settings.tvMode);
     return () => document.body.classList.remove('tv-mode');
   }, [settings.tvMode]);
+
+  const chromeEligible =
+    !!activeTab &&
+    !isInternal(activeTab.url) &&
+    (isPlayerUrl(activeTab.url) ||
+      streams.some((s) => s.pageUrl === activeTab.url));
+
+  useEffect(() => {
+    chromeEligibleRef.current = chromeEligible;
+    if (!chromeEligible) {
+      if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
+      setChromeVisible(true);
+    } else {
+      hideChromeSoon(2500);
+    }
+  }, [chromeEligible, activeTab?.id, hideChromeSoon]);
+
+  useEffect(() => {
+    if (panel || vpnOpen || addressEditing) {
+      if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
+      setChromeVisible(true);
+    }
+  }, [panel, vpnOpen, addressEditing]);
 
   /* ---------- Synchronisation avec le moteur natif ---------- */
   useEffect(() => {
@@ -404,7 +469,6 @@ export default function App() {
         if (prev.some((x) => x.url === s.url)) return prev;
         return [s, ...prev].slice(0, 100);
       });
-      showToast(`Flux ${s.kind.toUpperCase()} détecté — ouvrez le panneau Flux pour le lire.`);
     };
 
     const handleDownload = (d: DownloadItem) => {
@@ -418,6 +482,13 @@ export default function App() {
     };
 
     const handleTunnel = (s: TunnelStatus) => setTunnelStatus(s);
+    const handleChromeTap = () => {
+      if (chromeEligibleRef.current) pokeChrome(3000);
+    };
+    const handleFullscreenEnter = () => {
+      if (chromeEligibleRef.current) setChromeVisible(false);
+    };
+    const handleFullscreenExit = () => pokeChrome(3000);
 
     if (electronRef.current) {
       const b = electronRef.current;
@@ -444,6 +515,15 @@ export default function App() {
       void p.addListener('tunnelStatus', handleTunnel).then((h) =>
         cleanups.push(() => void h.remove())
       );
+      void p.addListener('chromeTap', handleChromeTap).then((h) =>
+        cleanups.push(() => void h.remove())
+      );
+      void p.addListener('fullscreenEnter', handleFullscreenEnter).then((h) =>
+        cleanups.push(() => void h.remove())
+      );
+      void p.addListener('fullscreenExit', handleFullscreenExit).then((h) =>
+        cleanups.push(() => void h.remove())
+      );
     }
 
     return () => cleanups.forEach((fn) => fn());
@@ -465,6 +545,19 @@ export default function App() {
 
   const syncNativeView = useCallback(
     async (tab: RoostTab) => {
+      if (overlayOpenRef.current) {
+        // Un menu/panneau est ouvert : la vue native (au-dessus de l'interface)
+        // doit rester masquée, sinon elle recouvre le panneau et le rend
+        // inutilisable (cas du lecteur vidéo).
+        if (nativeRef.current) {
+          await nativeRef.current.hideTabs().catch(() => undefined);
+        } else if (electronRef.current) {
+          await electronRef
+            .current.setBounds(tab.id, { x: 0, y: 0, width: 1, height: 1 })
+            .catch(() => undefined);
+        }
+        return;
+      }
       const bounds = getBounds();
       if (electronRef.current) {
         await electronRef.current.activateTab(tab.id, tab.url, bounds).catch(() => undefined);
@@ -487,7 +580,24 @@ export default function App() {
   }, [activeTab?.id, activeTab?.url, syncNativeView]);
 
   useEffect(() => {
+    overlayOpenRef.current = !!panel || vpnOpen;
+    if (overlayOpenRef.current) {
+      if (nativeRef.current) {
+        void nativeRef.current.hideTabs().catch(() => undefined);
+      } else if (electronRef.current && activeTab) {
+        void electronRef.current
+          .setBounds(activeTab.id, { x: 0, y: 0, width: 1, height: 1 })
+          .catch(() => undefined);
+      }
+    } else if (activeTab && !isInternal(activeTab.url)) {
+      void syncNativeView(activeTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel, vpnOpen]);
+
+  useEffect(() => {
     const onResize = () => {
+      if (overlayOpenRef.current) return;
       if (!activeTab || isInternal(activeTab.url)) return;
       const bounds = getBounds();
       if (electronRef.current) {
@@ -510,7 +620,7 @@ export default function App() {
   /* ---------- Navigation ---------- */
   const openInTab = useCallback(
     async (rawUrl: string, activate = true): Promise<string> => {
-      const url = normalizeUrl(rawUrl);
+      const url = normalizeUrl(rawUrl, settings.searchEngine);
       jlog(`openInTab ${url}`);
       const tab: RoostTab = {
         id: uid('tab'),
@@ -543,14 +653,14 @@ export default function App() {
       }
       return tab.id;
     },
-    [settings.maxTabs, getBounds]
+    [settings.maxTabs, settings.searchEngine, getBounds]
   );
   const openInTabRef = useRef(openInTab);
   openInTabRef.current = openInTab;
 
   const navigateActive = useCallback(
     async (raw: string) => {
-      const url = normalizeUrl(raw);
+      const url = normalizeUrl(raw, settings.searchEngine);
       jlog(`navigateActive ${url}`);
       if (!activeTab) {
         await openInTab(url);
@@ -570,7 +680,7 @@ export default function App() {
         await nativeRef.current.navigateTab({ id: activeTab.id, url }).catch(() => undefined);
       }
     },
-    [activeTab, openInTab]
+    [activeTab, openInTab, settings.searchEngine]
   );
 
   const closeTab = useCallback(
@@ -635,7 +745,7 @@ export default function App() {
   /* ---------- Barre d'adresse synchronisée ---------- */
   useEffect(() => {
     if (!addressEditing && activeTab) {
-      setAddressDraft(activeTab.url === HOME_URL ? '' : activeTab.url);
+      setAddressDraft(activeTab.url === HOME_URL ? '' : displayAddress(activeTab.url));
     }
   }, [activeTab?.url, activeTab?.id, addressEditing]);
 
@@ -670,6 +780,36 @@ export default function App() {
       tunnel: partial.tunnel ? { ...prev.tunnel, ...partial.tunnel } : prev.tunnel
     }));
   }, []);
+
+  const togglePrivateVpn = useCallback(() => {
+    if (tunnelStatus.connected) {
+      updateSettings({
+        tunnel: { mode: 'off', host: settings.tunnel.host, port: settings.tunnel.port }
+      });
+      return;
+    }
+    const cfg = settings.tunnel.wireguardConfig?.trim();
+    if (cfg) {
+      updateSettings({
+        tunnel: {
+          mode: 'wireguard',
+          host: settings.tunnel.host,
+          port: settings.tunnel.port,
+          wireguardConfig: cfg
+        }
+      });
+      return;
+    }
+    setVpnOpen(false);
+    setPanel('settings');
+    showToast('Importez votre configuration WireGuard dans les réglages.');
+  }, [
+    tunnelStatus.connected,
+    settings.tunnel.wireguardConfig,
+    settings.tunnel.host,
+    settings.tunnel.port,
+    updateSettings
+  ]);
 
   /* ---------- Raccourcis clavier + navigation TV ---------- */
   useEffect(() => {
@@ -798,21 +938,7 @@ export default function App() {
       return (
         <HomePage
           onOpen={(u) => void openInTab(u)}
-          onAddShortcut={(raw) => {
-            const url = normalizeUrl(raw);
-            if (isInternal(url)) return;
-            setBookmarks((prev) =>
-              prev.some((b) => b.url === url)
-                ? prev
-                : [
-                    { id: uid('bm'), title: hostOf(url), url, createdAt: Date.now() },
-                    ...prev
-                  ]
-            );
-          }}
-          onRemoveShortcut={(id) =>
-            setBookmarks((prev) => prev.filter((b) => b.id !== id))
-          }
+          onShowHistory={() => setPanel('history')}
           history={history}
           bookmarks={bookmarks}
         />
@@ -878,7 +1004,7 @@ export default function App() {
   const activeDownloads = downloads.filter((d) => d.state === 'progressing').length;
 
   return (
-    <div className="app">
+    <div className={`app ${chromeVisible ? '' : 'chrome-hidden-app'}`}>
       {/* Barre d'onglets */}
       <div className="tabs-bar">
         {tabs.map((tab) => (
@@ -926,17 +1052,17 @@ export default function App() {
       {/* Barre d'adresse */}
       <div className="toolbar">
         <button
-          className="icon-btn"
+          className="icon-btn tool-desktop"
           data-tv-focus
           onClick={goBack}
           disabled={!activeTab?.canGoBack}
-          title="Précédent"
-          aria-label="Précédent"
+          title="Retour"
+          aria-label="Retour"
         >
           <ChevronLeft size={21} />
         </button>
         <button
-          className="icon-btn hide-small"
+          className="icon-btn tool-desktop"
           data-tv-focus
           onClick={goForward}
           disabled={!activeTab?.canGoForward}
@@ -946,22 +1072,23 @@ export default function App() {
           <ChevronRight size={21} />
         </button>
         <button
-          className="icon-btn"
+          className="icon-btn tool-desktop"
           data-tv-focus
           onClick={reloadActive}
-          title="Actualiser (Ctrl+R)"
-          aria-label="Actualiser"
+          title="Rafraîchir"
+          aria-label="Rafraîchir"
         >
           {activeTab?.loading ? <X size={19} /> : <RefreshCw size={18} />}
         </button>
+
         <button
-          className="icon-btn hide-small"
+          className="icon-btn"
           data-tv-focus
           onClick={() => void openInTab(HOME_URL)}
           title="Accueil ROOST"
           aria-label="Accueil"
         >
-          <Home size={19} />
+          <Home size={20} />
         </button>
 
         <form
@@ -979,14 +1106,17 @@ export default function App() {
             ref={addressRef}
             className="address-input"
             value={addressDraft}
-            placeholder="Rechercher ou saisir une adresse, un lien .m3u8 / .mpd…"
+            placeholder="Rechercher ou saisir l'URL"
             onChange={(e) => {
               setAddressDraft(e.target.value);
               setAddressEditing(true);
             }}
             onFocus={(e) => {
               setAddressEditing(true);
-              e.currentTarget.select();
+              if (activeTab && !isInternal(activeTab.url)) {
+                setAddressDraft(activeTab.url);
+              }
+              requestAnimationFrame(() => e.currentTarget.select());
             }}
             onBlur={() => setAddressEditing(false)}
             aria-label="Barre d'adresse"
@@ -994,11 +1124,11 @@ export default function App() {
           {addressDraft && !isInternal(addressDraft) && (
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn hide-mobile"
               style={{ width: 30, height: 30 }}
               onClick={toggleBookmark}
-              title={isBookmarked ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-              aria-label="Favori"
+              title={isBookmarked ? 'Retirer des signets' : 'Ajouter aux signets'}
+              aria-label="Signet"
             >
               <Star size={17} fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
@@ -1009,90 +1139,66 @@ export default function App() {
           className="icon-btn tabs-count-btn"
           data-tv-focus
           onClick={() => setPanel('tabs')}
-          title="Onglets"
-          aria-label="Afficher les onglets"
+          title="Onglets ouverts"
+          aria-label="Afficher les onglets ouverts"
         >
           <span className="tabs-count-badge">{tabs.length}</span>
         </button>
 
         <button
-          className={`tunnel-pill ${tunnelStatus.connected ? 'on' : ''} ${
-            settings.tunnel.mode !== 'off' && !tunnelStatus.connected ? 'connecting' : ''
-          }`}
+          className="icon-btn"
           data-tv-focus
-          onClick={() => setPanel('settings')}
-          title={tunnelStatus.detail}
+          onClick={() => void openInTab(HOME_URL)}
+          title="Nouvel onglet"
+          aria-label="Nouvel onglet"
         >
-          {tunnelStatus.connected ? <ShieldCheck size={16} /> : <Shield size={16} />}
-          <span className="tunnel-label">
-            {settings.tunnel.mode === 'off'
-              ? 'Tunnel'
-              : tunnelStatus.connected
-                ? 'Tunnel actif'
-                : 'Tunnel…'}
-          </span>
+          <Plus size={21} />
         </button>
 
         <button
-          className={`icon-btn ${streams.length > 0 ? 'active-tool' : ''}`}
+          className={`icon-btn vpn-btn ${tunnelStatus.connected ? 'on' : ''}`}
           data-tv-focus
-          onClick={() => setPanel('streams')}
-          title="Flux détectés"
-          aria-label="Flux détectés"
+          onClick={() => setVpnOpen((v) => !v)}
+          title="VPN privé"
+          aria-label="VPN privé"
         >
-          <Radio size={20} />
+          {tunnelStatus.connected ? <ShieldCheck size={20} /> : <Shield size={20} />}
         </button>
+
         <button
           className="icon-btn"
           data-tv-focus
-          onClick={() => setPanel('downloads')}
-          title="Téléchargements"
-          aria-label="Téléchargements"
-          style={{ position: 'relative' }}
+          onClick={() => setPanel('menu')}
+          title="Menu"
+          aria-label="Menu"
         >
-          <Download size={20} />
-          {activeDownloads > 0 && (
-            <span
-              style={{
-                position: 'absolute',
-                top: 2,
-                right: 2,
-                background: 'var(--accent)',
-                color: '#fff',
-                fontSize: 10,
-                fontWeight: 700,
-                borderRadius: 9,
-                padding: '1px 5px'
-              }}
-            >
-              {activeDownloads}
-            </span>
-          )}
-        </button>
-        <button
-          className="icon-btn"
-          data-tv-focus
-          onClick={() => setPanel('history')}
-          title="Historique & favoris"
-          aria-label="Historique"
-        >
-          <History size={20} />
-        </button>
-        <button
-          className="icon-btn"
-          data-tv-focus
-          onClick={() => setPanel('settings')}
-          title="Réglages"
-          aria-label="Réglages"
-        >
-          <SettingsIcon size={20} />
+          <MoreVertical size={21} />
         </button>
       </div>
 
       {activeTab?.loading && <div className="loading-bar" />}
 
+      {vpnOpen && (
+        <VpnPopover
+          tunnel={settings.tunnel}
+          status={tunnelStatus}
+          onToggle={togglePrivateVpn}
+          onOpenSettings={() => {
+            setVpnOpen(false);
+            setPanel('settings');
+          }}
+          onClose={() => setVpnOpen(false)}
+        />
+      )}
+
       {/* Contenu */}
-      <div className="content-area" ref={contentRef}>
+      <div
+        className="content-area"
+        ref={contentRef}
+        onPointerDown={() => {
+          if (chromeEligibleRef.current) pokeChrome(3000);
+        }}
+      >
         {renderContent()}
       </div>
 
@@ -1114,9 +1220,47 @@ export default function App() {
       )}
 
       {/* Panneaux */}
-      {panel && (
+      {panel === 'menu' && (
+        <MenuSheet
+          canGoBack={!!activeTab?.canGoBack}
+          canGoForward={!!activeTab?.canGoForward}
+          isBookmarked={isBookmarked}
+          streamCount={streams.filter((x) => x.pageUrl === activeTab?.url).length}
+          downloadCount={activeDownloads}
+          onBack={() => {
+            goBack();
+            setPanel(null);
+          }}
+          onForward={() => {
+            goForward();
+            setPanel(null);
+          }}
+          onReload={() => {
+            reloadActive();
+            setPanel(null);
+          }}
+          onToggleBookmark={() => {
+            toggleBookmark();
+            setPanel(null);
+          }}
+          onNewTab={() => {
+            void openInTab(HOME_URL);
+            setPanel(null);
+          }}
+          onBookmarks={() => setPanel('bookmarks')}
+          onHistory={() => setPanel('history')}
+          onDownloads={() => setPanel('downloads')}
+          onStreams={() => setPanel('streams')}
+          onSettings={() => setPanel('settings')}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel && panel !== 'menu' && (
         <>
-          <div className="drawer-backdrop" onClick={() => setPanel(null)} />
+          <div className="drawer-backdrop" onClick={() => {
+            setPanel(null);
+            setVpnOpen(false);
+          }} />
           <aside className="drawer" role="dialog" aria-label={panel}>
             {panel === 'tabs' && (
               <TabsPanel
@@ -1131,6 +1275,7 @@ export default function App() {
                   void openInTab(HOME_URL);
                   setPanel(null);
                 }}
+                onMenu={() => setPanel('menu')}
                 onClose={() => setPanel(null)}
               />
             )}
@@ -1156,9 +1301,8 @@ export default function App() {
             {panel === 'downloads' && (
               <DownloadsPanel downloads={downloads} onClose={() => setPanel(null)} />
             )}
-            {panel === 'history' && (
-              <HistoryPanel
-                history={history}
+            {panel === 'bookmarks' && (
+              <BookmarksPanel
                 bookmarks={bookmarks}
                 onOpen={(u) => {
                   void openInTab(u);
@@ -1167,6 +1311,16 @@ export default function App() {
                 onRemoveBookmark={(id) =>
                   setBookmarks((prev) => prev.filter((b) => b.id !== id))
                 }
+                onClose={() => setPanel(null)}
+              />
+            )}
+            {panel === 'history' && (
+              <HistoryPanel
+                history={history}
+                onOpen={(u) => {
+                  void openInTab(u);
+                  setPanel(null);
+                }}
                 onClearHistory={() => setHistory([])}
                 onClose={() => setPanel(null)}
               />
@@ -1184,42 +1338,42 @@ export default function App() {
 
 function HomePage(props: {
   onOpen: (url: string) => void;
-  onAddShortcut: (url: string) => void;
-  onRemoveShortcut: (id: string) => void;
+  onShowHistory: () => void;
   history: HistoryEntry[];
   bookmarks: BookmarkType[];
 }) {
-  const [addingShortcut, setAddingShortcut] = useState(false);
-  const [shortcutUrl, setShortcutUrl] = useState('');
+  // Rien n'a jamais été entré : juste le wordmark centré, comme la capture.
+  if (props.history.length === 0 && props.bookmarks.length === 0) {
+    return (
+      <div className="home-empty">
+        <span>ROOST</span>
+      </div>
+    );
+  }
 
-  // Raccourcis : favoris épingleés, sinon sites fréquents de l'historique.
-  const frequent = frequentSites(props.history, 8);
-  const tiles: Array<{
-    key: string;
-    url: string;
-    favicon?: string;
-    label: string;
-    bookmarkId?: string;
-  }> =
-    props.bookmarks.length > 0
-      ? props.bookmarks.map((b) => ({
-          key: b.id,
-          url: b.url,
-          favicon: b.favicon,
-          label: hostOf(b.url),
-          bookmarkId: b.id
-        }))
-      : frequent.map((f) => ({
-          key: `freq-${f.host}`,
-          url: f.url,
-          favicon: f.favicon,
-          label: f.host
-        }));
+  // Raccourcis automatiques : signets épinglés, puis sites fréquents visités.
+  const bookmarkUrls = new Set(props.bookmarks.map((b) => b.url));
+  const tiles: Array<{ key: string; url: string; favicon?: string; label: string }> = [
+    ...props.bookmarks.map((b) => ({
+      key: b.id,
+      url: b.url,
+      favicon: b.favicon,
+      label: hostOf(b.url)
+    })),
+    ...frequentSites(props.history, 10)
+      .filter((f) => !bookmarkUrls.has(f.url))
+      .map((f) => ({ key: `freq-${f.host}`, url: f.url, favicon: f.favicon, label: f.host }))
+  ].slice(0, 10);
 
-  const recentGroups = groupHistory(props.history).map((g) => ({
-    ...g,
-    entries: g.entries.slice(0, 6)
-  }));
+  // Visites récentes : 6 entrées au total, groupes conservés.
+  let remaining = 6;
+  const recentGroups = groupHistory(props.history)
+    .map((g) => {
+      const entries = g.entries.slice(0, remaining);
+      remaining -= entries.length;
+      return { ...g, entries };
+    })
+    .filter((g) => g.entries.length > 0);
 
   return (
     <div className="home-page">
@@ -1240,95 +1394,41 @@ function HomePage(props: {
                 <SiteAvatar url={t.url} favicon={t.favicon} size={44} round={false} />
               </button>
               <span className="dash-label">{t.label}</span>
-              {t.bookmarkId && (
-                <button
-                  className="shortcut-remove"
-                  onClick={() => props.onRemoveShortcut(t.bookmarkId as string)}
-                  aria-label="Retirer le raccourci"
-                  title="Retirer le raccourci"
-                >
-                  <X size={12} />
-                </button>
-              )}
             </div>
           ))}
-          <div className="dash-item">
-            <button
-              className="dash-tile add"
-              data-tv-focus
-              onClick={() => setAddingShortcut((v) => !v)}
-              title="Ajouter un raccourci"
-              aria-label="Ajouter un raccourci"
-            >
-              <Plus size={28} />
-            </button>
-            <span className="dash-label">Ajouter</span>
-          </div>
         </div>
-        {addingShortcut && (
-          <form
-            className="stream-form"
-            style={{ marginTop: 16 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (shortcutUrl.trim()) {
-                props.onAddShortcut(shortcutUrl.trim());
-                setShortcutUrl('');
-                setAddingShortcut(false);
-              }
-            }}
-          >
-            <input
-              value={shortcutUrl}
-              onChange={(e) => setShortcutUrl(e.target.value)}
-              placeholder="Adresse du site (ex : huhu.to)"
-              data-tv-focus
-              aria-label="Adresse du raccourci"
-            />
-            <button type="submit" className="primary-btn" data-tv-focus>
-              <Plus size={15} /> Ajouter
-            </button>
-          </form>
-        )}
-        {tiles.length === 0 && !addingShortcut && (
-          <p className="home-hint">
-            Ajoutez vos sites préférés avec le bouton « + » : ils apparaîtront ici
-            avec leur icône.
-          </p>
-        )}
       </div>
 
-      {props.history.length > 0 && (
-        <div className="home-section">
-          <div className="home-section-head">
-            <Clock size={14} className="label-icon" />
-            VISITÉS RÉCEMMENT
-          </div>
-          <div className="list-panel recent-card">
-            {recentGroups.map((g) => (
-              <div key={g.label}>
-                <div className="recent-group-title">{g.label}</div>
-                {g.entries.map((h) => (
-                  <button
-                    key={h.id}
-                    className="list-row"
-                    data-tv-focus
-                    onClick={() => props.onOpen(h.url)}
-                  >
-                    <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
-                    <span className="row-main">
-                      <span className="row-title">{h.title || hostOf(h.url)}</span>
-                      <br />
-                      <span className="row-sub">{hostOf(h.url)}</span>
-                    </span>
-                    <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
+      <div className="home-section">
+        <div className="home-section-head">VISITÉS RÉCEMMENT</div>
+        <div className="list-panel recent-card">
+          {recentGroups.map((g) => (
+            <div key={g.label}>
+              <div className="recent-group-title">{g.label}</div>
+              {g.entries.map((h) => (
+                <button
+                  key={h.id}
+                  className="list-row"
+                  data-tv-focus
+                  onClick={() => props.onOpen(h.url)}
+                >
+                  <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
+                  <span className="row-main">
+                    <span className="row-title">{h.title || hostOf(h.url)}</span>
+                    <br />
+                    <span className="row-sub">{hostOf(h.url)}</span>
+                  </span>
+                  <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+          <button className="recent-more" data-tv-focus onClick={props.onShowHistory}>
+            <span>Afficher tout l'historique</span>
+            <ChevronRight size={18} />
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -1374,16 +1474,35 @@ function SettingRow({ title, desc, on, onToggle }: SettingRowProps) {
   );
 }
 
-const TUNNEL_MODES: Array<{
-  mode: TunnelMode;
-  label: string;
-  desc: string;
-}> = [
-  { mode: 'off', label: 'Désactivé', desc: 'Connexion directe, sans tunnel.' },
-  { mode: 'http', label: 'Proxy HTTP', desc: 'Proxy HTTP/HTTPS classique (CONNECT).' },
-  { mode: 'socks5', label: 'SOCKS5', desc: 'Proxy SOCKS5 toutes applications du navigateur.' },
-  { mode: 'relay', label: 'Relais ROOST', desc: 'Serveur relais auto-hébergé (voir dossier relay).' },
-  { mode: 'wireguard', label: 'WireGuard (VPN)', desc: 'Tunnel VPN WireGuard — Android TV & mobile.' }
+function PanelHeader(props: { title: string; onBack: () => void; onMenu?: () => void }) {
+  return (
+    <div className="drawer-header page-header">
+      <button
+        className="round-back-btn"
+        onClick={props.onBack}
+        data-tv-focus
+        aria-label="Retour"
+      >
+        <ArrowLeft size={20} />
+      </button>
+      <h2>{props.title}</h2>
+      {props.onMenu ? (
+        <button className="icon-btn" onClick={props.onMenu} data-tv-focus aria-label="Menu">
+          <MoreVertical size={20} />
+        </button>
+      ) : (
+        <span style={{ width: 38, flexShrink: 0 }} />
+      )}
+    </div>
+  );
+}
+
+const TUNNEL_MODES: Array<{ mode: TunnelMode; label: string; desc: string }> = [
+  { mode: 'off', label: 'Désactivé', desc: 'Connexion directe.' },
+  { mode: 'wireguard', label: 'VPN privé WireGuard', desc: "Votre serveur, votre configuration .conf." },
+  { mode: 'http', label: 'Proxy HTTP', desc: 'Proxy HTTP / HTTPS.' },
+  { mode: 'socks5', label: 'SOCKS5', desc: 'Proxy SOCKS5.' },
+  { mode: 'relay', label: 'Relais ROOST', desc: 'Relais auto-hébergé.' }
 ];
 
 function SettingsPanel(props: {
@@ -1412,91 +1531,97 @@ function SettingsPanel(props: {
       `=== Journal application ===\n${readJlog() || '(vide)'}\n\n=== Journal natif Android ===\n${nativeLog || '(aucun — non Android ou plugin indisponible)'}`
     );
   };
-  const platform = isNativePlatform()
-    ? 'Android / Android TV'
-    : getElectronBridge()
-      ? 'Windows / Linux (Electron)'
-      : 'Web (démo)';
 
   return (
     <>
-      <div className="drawer-header">
-        <h2>Réglages</h2>
-        <button className="icon-btn" onClick={props.onClose} data-tv-focus aria-label="Fermer">
-          <X size={20} />
-        </button>
-      </div>
-      <div className="drawer-body">
-        <p style={{ color: 'var(--text-dim)', fontSize: 12, marginTop: 0 }}>
-          Plateforme : <strong style={{ color: 'var(--text)' }}>{platform}</strong>
-        </p>
-
+      <PanelHeader title="Paramètres" onBack={props.onClose} />
+      <div className="drawer-body settings-page">
         <div className="setting-group">
-          <h3>Contenu mixte & lecture</h3>
+          <h3>Général</h3>
+          <div className="setting-row">
+            <div className="setting-text">
+              <div className="setting-title">Moteur de recherche</div>
+            </div>
+            <select
+              className="setting-select"
+              value={settings.searchEngine ?? 'duckduckgo'}
+              onChange={(e) => onChange({ searchEngine: e.target.value as SearchEngine })}
+              data-tv-focus
+              aria-label="Moteur de recherche"
+            >
+              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="google">Google</option>
+              <option value="bing">Bing</option>
+            </select>
+          </div>
           <SettingRow
-            title="Contenu mixte autorisé"
-            desc="Charge les ressources HTTP (audio, vidéo, scripts) depuis les pages HTTPS, sans les bloquer."
-            on={settings.allowMixedContent}
-            onToggle={() => onChange({ allowMixedContent: !settings.allowMixedContent })}
-          />
-          <SettingRow
-            title="Retirer les en-têtes CSP / X-Frame-Options"
-            desc="Supprime Content-Security-Policy et x-frame-options pour permettre l'embarquement et la lecture des flux tiers."
-            on={settings.stripCsp}
-            onToggle={() => onChange({ stripCsp: !settings.stripCsp })}
-          />
-          <SettingRow
-            title="Injection CORS"
-            desc="Ajoute Access-Control-Allow-Origin: * pour débloquer les appels médias et API inter-origines."
-            on={settings.injectCors}
-            onToggle={() => onChange({ injectCors: !settings.injectCors })}
-          />
-          <SettingRow
-            title="Ignorer les erreurs de certificat"
-            desc="Contourne les erreurs TLS (certificats auto-signés, expirés) des serveurs de flux."
-            on={settings.ignoreCertificateErrors}
-            onToggle={() =>
-              onChange({ ignoreCertificateErrors: !settings.ignoreCertificateErrors })
-            }
-          />
-          <SettingRow
-            title="Lecture automatique"
-            desc="Lance les flux et médias dès l'ouverture, sans geste utilisateur."
-            on={settings.autoplay}
-            onToggle={() => onChange({ autoplay: !settings.autoplay })}
-          />
-          <SettingRow
-            title="Bloquer les publicités connues"
-            desc="Filtre les hébergeurs publicitaires et de suivi les plus courants."
-            on={settings.blockAds}
-            onToggle={() => onChange({ blockAds: !settings.blockAds })}
-          />
-        </div>
-
-        <div className="setting-group">
-          <h3>Lecture continue 24/7</h3>
-          <SettingRow
-            title="Garder l'écran allumé"
-            desc="Empêche la mise en veille de l'écran et du processeur pendant la lecture (Wake Lock / powerSaveBlocker)."
-            on={settings.keepAwake}
-            onToggle={() => onChange({ keepAwake: !settings.keepAwake })}
-          />
-          <SettingRow
-            title="Reconnexion automatique du lecteur"
-            desc="En cas de coupure réseau sur un flux, le lecteur réessaie automatiquement avec un délai croissant."
-            on={settings.autoReconnect}
-            onToggle={() => onChange({ autoReconnect: !settings.autoReconnect })}
-          />
-          <SettingRow
-            title="Mode TV (10 pieds)"
-            desc="Interface agrandie pilotable au pavé directionnel et aux touches OK / Retour d'une télécommande."
+            title="Mode TV"
+            desc="Interface adaptée aux télécommandes (Android TV)."
             on={settings.tvMode}
             onToggle={() => onChange({ tvMode: !settings.tvMode })}
           />
         </div>
 
         <div className="setting-group">
-          <h3>Tunnel / VPN</h3>
+          <h3>Lecture</h3>
+          <SettingRow
+            title="Lecture automatique"
+            desc="Lire les médias dès l'ouverture."
+            on={settings.autoplay}
+            onToggle={() => onChange({ autoplay: !settings.autoplay })}
+          />
+          <SettingRow
+            title="Garder l'écran allumé"
+            desc="Empêcher la mise en veille pendant la lecture."
+            on={settings.keepAwake}
+            onToggle={() => onChange({ keepAwake: !settings.keepAwake })}
+          />
+          <SettingRow
+            title="Reconnexion automatique"
+            desc="Relancer la lecture après une coupure."
+            on={settings.autoReconnect}
+            onToggle={() => onChange({ autoReconnect: !settings.autoReconnect })}
+          />
+        </div>
+
+        <div className="setting-group">
+          <h3>Navigateur</h3>
+          <SettingRow
+            title="Contenu mixte autorisé"
+            desc="Ressources HTTP dans les pages HTTPS."
+            on={settings.allowMixedContent}
+            onToggle={() => onChange({ allowMixedContent: !settings.allowMixedContent })}
+          />
+          <SettingRow
+            title="En-têtes CSP / X-Frame-Options"
+            desc="Permet l'affichage des lecteurs tiers."
+            on={settings.stripCsp}
+            onToggle={() => onChange({ stripCsp: !settings.stripCsp })}
+          />
+          <SettingRow
+            title="Injection CORS"
+            desc="Débloquer les appels médias entre sites."
+            on={settings.injectCors}
+            onToggle={() => onChange({ injectCors: !settings.injectCors })}
+          />
+          <SettingRow
+            title="Ignorer les erreurs de certificat"
+            desc="Certificats invalides des serveurs de flux."
+            on={settings.ignoreCertificateErrors}
+            onToggle={() =>
+              onChange({ ignoreCertificateErrors: !settings.ignoreCertificateErrors })
+            }
+          />
+          <SettingRow
+            title="Bloquer les publicités"
+            desc="Filtrer les domaines publicitaires connus."
+            on={settings.blockAds}
+            onToggle={() => onChange({ blockAds: !settings.blockAds })}
+          />
+        </div>
+
+        <div className="setting-group">
+          <h3>VPN privé</h3>
           <div className="mode-cards">
             {TUNNEL_MODES.map((m) => (
               <button
@@ -1562,14 +1687,12 @@ function SettingsPanel(props: {
               {t.mode === 'relay' && (
                 <SettingRow
                   title="Connexion chiffrée TLS (wss://)"
-                  desc="À activer si le relais est derrière un reverse-proxy HTTPS (recommandé hors réseau local)."
                   on={Boolean(t.tls)}
                   onToggle={() => onChange({ tunnel: { ...t, tls: !t.tls } })}
                 />
               )}
               <SettingRow
                 title="Contourner les adresses locales"
-                desc="Les services sur votre réseau local (192.168.x.x, localhost) ne passent pas par le tunnel."
                 on={t.bypassLocal !== false}
                 onToggle={() => onChange({ tunnel: { ...t, bypassLocal: !(t.bypassLocal !== false) } })}
               />
@@ -1579,7 +1702,7 @@ function SettingsPanel(props: {
           {t.mode === 'wireguard' && (
             <>
               <label className="field-label" htmlFor="wg-config">
-                Configuration WireGuard (.conf)
+                Configuration WireGuard (.conf) de votre serveur
               </label>
               <textarea
                 id="wg-config"
@@ -1591,11 +1714,6 @@ function SettingsPanel(props: {
                 }
                 data-tv-focus
               />
-              <p className="setting-desc" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
-                Sur Android / Android TV, ROOST démarre le tunnel VPN système (VpnService).
-                Sur ordinateur, utilisez « wg-quick up roost » (Linux) ou un client WireGuard,
-                puis choisissez le mode Proxy/Relais local si besoin.
-              </p>
             </>
           )}
 
@@ -1648,18 +1766,7 @@ function SettingsPanel(props: {
 
         <div className="setting-group">
           <h3>Diagnostic</h3>
-          <p className="setting-desc" style={{ color: 'var(--text-dim)', fontSize: 12 }}>
-            Si l'application se ferme ou se comporte mal, générez le journal et
-            copiez-le pour l'envoyer au développeur. Il contient les dernières
-            opérations (ouvertures d'onglets, erreurs du moteur WebView), sans
-            données personnelles.
-          </p>
-          <button
-            className="mini-btn"
-            onClick={() => void loadDiagnostic()}
-            data-tv-focus
-            style={{ marginTop: 8 }}
-          >
+          <button className="mini-btn" onClick={() => void loadDiagnostic()} data-tv-focus>
             Générer le journal
           </button>
           {diagText !== null && (
@@ -1701,37 +1808,20 @@ function StreamsPanel(props: {
 }) {
   return (
     <>
-      <div className="drawer-header">
-        <h2>Flux détectés</h2>
-        <button className="icon-btn" onClick={props.onClose} data-tv-focus aria-label="Fermer">
-          <X size={20} />
-        </button>
-      </div>
+      <PanelHeader title="Flux détectés" onBack={props.onClose} />
       <div className="drawer-body">
-        <p style={{ color: 'var(--text-dim)', fontSize: 13, marginTop: 0 }}>
-          ROOST détecte automatiquement les flux HLS, DASH, audio et vidéo chargés par les
-          pages ouvertes. Cliquez sur « Lire » pour les ouvrir dans le lecteur intégré.
-        </p>
-
         {props.streams.length === 0 ? (
-          <div className="empty-note">
-            Aucun flux pour le moment. Ouvrez une page contenant une vidéo ou une radio :
-            les flux apparaîtront ici automatiquement.
-          </div>
+          <div className="empty-note">Aucun flux détecté</div>
         ) : (
           <>
-            <div className="list-panel">
+            <div className="list-panel recent-card">
               {props.streams.map((s) => (
                 <div key={s.id} className="list-row">
                   <span className="kind-badge">{s.kind.toUpperCase()}</span>
                   <span className="row-main">
-                    <span className="row-title">{s.title || s.url}</span>
+                    <span className="row-title">{s.title || hostOf(s.url)}</span>
                     <br />
-                    <span className="row-sub">{s.url}</span>
-                    <br />
-                    <span className="row-sub">
-                      Page : {s.pageUrl} · {new Date(s.detectedAt).toLocaleTimeString('fr-FR')}
-                    </span>
+                    <span className="row-sub">{hostOf(s.url)}</span>
                   </span>
                   <button className="mini-btn" data-tv-focus onClick={() => props.onPlay(s)}>
                     <Play size={14} /> Lire
@@ -1752,20 +1842,12 @@ function StreamsPanel(props: {
 function DownloadsPanel(props: { downloads: DownloadItem[]; onClose: () => void }) {
   return (
     <>
-      <div className="drawer-header">
-        <h2>Téléchargements</h2>
-        <button className="icon-btn" onClick={props.onClose} data-tv-focus aria-label="Fermer">
-          <X size={20} />
-        </button>
-      </div>
+      <PanelHeader title="Téléchargements" onBack={props.onClose} />
       <div className="drawer-body">
         {props.downloads.length === 0 ? (
-          <div className="empty-note">
-            Aucun téléchargement. Sur ordinateur et Android TV, les fichiers lancés depuis les
-            pages apparaissent ici avec leur progression.
-          </div>
+          <div className="empty-note">Aucun téléchargement</div>
         ) : (
-          <div className="list-panel">
+          <div className="list-panel recent-card">
             {props.downloads.map((d) => {
               const pct = d.total > 0 ? Math.round((d.received / d.total) * 100) : 0;
               return (
@@ -1797,73 +1879,46 @@ function DownloadsPanel(props: { downloads: DownloadItem[]; onClose: () => void 
   );
 }
 
-function TabsPanel(props: {
-  tabs: RoostTab[];
-  activeTabId: string;
-  onActivate: (id: string) => void;
-  onCloseTab: (id: string) => void;
-  onNewTab: () => void;
+function BookmarksPanel(props: {
+  bookmarks: BookmarkType[];
+  onOpen: (url: string) => void;
+  onRemoveBookmark: (id: string) => void;
   onClose: () => void;
 }) {
   return (
     <>
-      <div className="drawer-header">
-        <h2>Onglets ({props.tabs.length})</h2>
-        <button className="icon-btn" onClick={props.onClose} data-tv-focus aria-label="Fermer">
-          <X size={20} />
-        </button>
-      </div>
+      <PanelHeader title="Signets" onBack={props.onClose} />
       <div className="drawer-body">
-        <div className="list-panel recent-card">
-          {props.tabs.map((t) => (
-            <div
-              key={t.id}
-              className={`list-row ${t.id === props.activeTabId ? 'tab-active-row' : ''}`}
-            >
-              <button
-                className="row-main"
-                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12 }}
-                data-tv-focus
-                onClick={() => props.onActivate(t.id)}
-              >
-                {t.favicon ? (
-                  <img
-                    className="site-avatar-img"
-                    src={t.favicon}
-                    alt=""
-                    style={{ width: 40, height: 40, borderRadius: 12 }}
-                  />
-                ) : isInternal(t.url) ? (
-                  <Home size={20} />
-                ) : (
-                  <Globe size={20} />
-                )}
-                <span style={{ minWidth: 0 }}>
-                  <span className="row-title">{t.title || t.url}</span>
+        {props.bookmarks.length === 0 ? (
+          <div className="empty-note">Aucun signet</div>
+        ) : (
+          <div className="list-panel recent-card">
+            {props.bookmarks.map((b) => (
+              <div key={b.id} className="list-row">
+                <SiteAvatar url={b.url} favicon={b.favicon} size={52} round={false} />
+                <button
+                  className="row-main"
+                  style={{ textAlign: 'left' }}
+                  data-tv-focus
+                  onClick={() => props.onOpen(b.url)}
+                >
+                  <span className="row-title">{b.title}</span>
                   <br />
-                  <span className="row-sub">{hostOf(t.url)}</span>
-                </span>
-              </button>
-              <button
-                className="icon-btn"
-                style={{ width: 32, height: 32 }}
-                onClick={() => props.onCloseTab(t.id)}
-                aria-label="Fermer l'onglet"
-                data-tv-focus
-              >
-                <X size={15} />
-              </button>
-            </div>
-          ))}
-        </div>
-        <button
-          className="primary-btn"
-          style={{ marginTop: 16 }}
-          data-tv-focus
-          onClick={props.onNewTab}
-        >
-          <Plus size={16} /> Nouvel onglet
-        </button>
+                  <span className="row-sub">{hostOf(b.url)}</span>
+                </button>
+                <button
+                  className="icon-btn"
+                  style={{ width: 36, height: 36 }}
+                  onClick={() => props.onRemoveBookmark(b.id)}
+                  aria-label="Retirer le signet"
+                  data-tv-focus
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );
@@ -1871,70 +1926,24 @@ function TabsPanel(props: {
 
 function HistoryPanel(props: {
   history: HistoryEntry[];
-  bookmarks: BookmarkType[];
   onOpen: (url: string) => void;
-  onRemoveBookmark: (id: string) => void;
   onClearHistory: () => void;
   onClose: () => void;
 }) {
   const groups = groupHistory(props.history);
   return (
     <>
-      <div className="drawer-header">
-        <h2>Historique & favoris</h2>
-        <button className="icon-btn" onClick={props.onClose} data-tv-focus aria-label="Fermer">
-          <X size={20} />
-        </button>
-      </div>
+      <PanelHeader title="Historique" onBack={props.onClose} />
       <div className="drawer-body">
-        <div className="setting-group">
-          <h3>Raccourcis ({props.bookmarks.length})</h3>
-          {props.bookmarks.length === 0 ? (
-            <div className="empty-note">
-              Aucun raccourci. Touchez l'étoile dans la barre d'adresse ou « + Ajouter »
-              sur la page d'accueil.
-            </div>
-          ) : (
-            <div className="list-panel">
-              {props.bookmarks.map((b) => (
-                <div key={b.id} className="list-row">
-                  <SiteAvatar url={b.url} favicon={b.favicon} size={36} round={false} />
-                  <button
-                    className="row-main"
-                    style={{ textAlign: 'left' }}
-                    data-tv-focus
-                    onClick={() => props.onOpen(b.url)}
-                  >
-                    <span className="row-title">{b.title}</span>
-                    <br />
-                    <span className="row-sub">{hostOf(b.url)}</span>
-                  </button>
-                  <button
-                    className="icon-btn"
-                    style={{ width: 32, height: 32 }}
-                    onClick={() => props.onRemoveBookmark(b.id)}
-                    aria-label="Retirer le raccourci"
-                    data-tv-focus
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="setting-group">
-          <h3>Historique ({props.history.length})</h3>
-          {props.history.length === 0 ? (
-            <div className="empty-note">Aucune page visitée pour le moment.</div>
-          ) : (
-            <>
-              <div className="list-panel recent-card">
+        {props.history.length === 0 ? (
+          <div className="empty-note">Aucune page visitée</div>
+        ) : (
+          <>
+            <div className="list-panel recent-card">
               {groups.map((g) => (
                 <div key={g.label}>
                   <div className="recent-group-title">{g.label}</div>
-                  {g.entries.slice(0, 30).map((h) => (
+                  {g.entries.map((h) => (
                     <button
                       key={h.id}
                       className="list-row"
@@ -1953,14 +1962,236 @@ function HistoryPanel(props: {
                 </div>
               ))}
             </div>
-                          <button className="danger-btn" style={{ marginTop: 14 }} onClick={props.onClearHistory} data-tv-focus>
-                <Trash2 size={15} /> Effacer l'historique
+            <button className="danger-btn" style={{ marginTop: 14 }} onClick={props.onClearHistory} data-tv-focus>
+              <Trash2 size={15} /> Effacer l'historique
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function TabsPanel(props: {
+  tabs: RoostTab[];
+  activeTabId: string;
+  onActivate: (id: string) => void;
+  onCloseTab: (id: string) => void;
+  onNewTab: () => void;
+  onMenu: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <PanelHeader title="Onglets ouverts" onBack={props.onClose} onMenu={props.onMenu} />
+      <div className="drawer-body tabs-opened-body">
+        <div className="segmented">
+          <button className="seg-btn active" data-tv-focus>
+            <Folder size={17} /> Onglets
+            <span className="seg-badge">{props.tabs.length}</span>
+          </button>
+          <button className="seg-btn" disabled>
+            <EyeOff size={17} /> Navigation privée
+          </button>
+        </div>
+        {props.tabs.map((t) => (
+          <div key={t.id} className={`tab-card ${t.id === props.activeTabId ? 'active' : ''}`}>
+            <div className="tab-card-head">
+              <SiteAvatar url={t.url} favicon={t.favicon} size={40} round={false} />
+              <span className="tab-card-text">
+                <span className="row-title">{t.title || t.url}</span>
+                <br />
+                <span className="row-sub">{hostOf(t.url)}</span>
+              </span>
+              <button
+                className="tab-card-close"
+                onClick={() => props.onCloseTab(t.id)}
+                aria-label="Fermer l'onglet"
+                data-tv-focus
+              >
+                <X size={16} />
               </button>
-            </>
-          )}
+            </div>
+            <button
+              className="tab-preview"
+              data-tv-focus
+              onClick={() => props.onActivate(t.id)}
+              title={t.title || t.url}
+            >
+              {isInternal(t.url) ? (
+                <span className="tab-preview-word">ROOST</span>
+              ) : (
+                <>
+                  <SiteAvatar url={t.url} favicon={t.favicon} size={56} round={false} />
+                  <span className="tab-preview-host">{hostOf(t.url)}</span>
+                </>
+              )}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="tabs-footer">
+        <button className="newtab-big" data-tv-focus onClick={props.onNewTab}>
+          <Plus size={19} /> Nouvel onglet
+        </button>
+      </div>
+    </>
+  );
+}
+
+function MenuSheet(props: {
+  canGoBack: boolean;
+  canGoForward: boolean;
+  isBookmarked: boolean;
+  streamCount: number;
+  downloadCount: number;
+  onBack: () => void;
+  onForward: () => void;
+  onReload: () => void;
+  onToggleBookmark: () => void;
+  onNewTab: () => void;
+  onBookmarks: () => void;
+  onHistory: () => void;
+  onDownloads: () => void;
+  onStreams: () => void;
+  onSettings: () => void;
+  onClose: () => void;
+}) {
+  const Row = (r: { icon: ReactNode; label: string; badge?: number; onClick: () => void }) => (
+    <button className="menu-row" data-tv-focus onClick={r.onClick}>
+      <span className="menu-row-ico">{r.icon}</span>
+      <span>{r.label}</span>
+      {!!r.badge && <span className="menu-badge">{r.badge}</span>}
+    </button>
+  );
+  return (
+    <>
+      <div className="menu-backdrop" onClick={props.onClose} />
+      <div className="menu-sheet" role="dialog" aria-label="Menu">
+        <div className="menu-handle" />
+        <div className="menu-actions">
+          <button disabled={!props.canGoBack} onClick={props.onBack} data-tv-focus>
+            <span className="menu-circle">
+              <ChevronLeft size={24} />
+            </span>
+            Retour
+          </button>
+          <button disabled={!props.canGoForward} onClick={props.onForward} data-tv-focus>
+            <span className="menu-circle">
+              <ChevronRight size={24} />
+            </span>
+            Suivant
+          </button>
+          <button onClick={props.onReload} data-tv-focus>
+            <span className="menu-circle">
+              <RefreshCw size={21} />
+            </span>
+            Rafraîchir
+          </button>
+          <button onClick={props.onToggleBookmark} data-tv-focus>
+            <span className="menu-circle">
+              <Bookmark size={21} fill={props.isBookmarked ? 'currentColor' : 'none'} />
+            </span>
+            Signets
+          </button>
+        </div>
+        <div className="menu-list">
+          <Row icon={<Plus size={22} />} label="Nouvel onglet" onClick={props.onNewTab} />
+          <Row icon={<Bookmark size={21} />} label="Signets" onClick={props.onBookmarks} />
+          <Row icon={<History size={22} />} label="Histoire" onClick={props.onHistory} />
+          <Row
+            icon={<Download size={22} />}
+            label="Téléchargements"
+            badge={props.downloadCount}
+            onClick={props.onDownloads}
+          />
+          <Row
+            icon={<Radio size={22} />}
+            label="Flux détectés"
+            badge={props.streamCount}
+            onClick={props.onStreams}
+          />
+          <Row icon={<SettingsIcon size={22} />} label="Paramètres" onClick={props.onSettings} />
         </div>
       </div>
     </>
+  );
+}
+
+function VpnPopover(props: {
+  tunnel: BrowserSettings['tunnel'];
+  status: TunnelStatus;
+  onToggle: () => void;
+  onOpenSettings: () => void;
+  onClose: () => void;
+}) {
+  const connected = props.status.connected;
+  const endpoint =
+    props.tunnel.wireguardConfig?.match(/Endpoint\s*=\s*([^\r\n]+)/i)?.[1]?.trim() ||
+    (props.tunnel.host ? `${props.tunnel.host}:${props.tunnel.port}` : undefined);
+  const configured = Boolean(props.tunnel.wireguardConfig?.trim()) || props.tunnel.mode !== 'off';
+  return (
+    <div className="vpn-wrap">
+      <div className="vpn-backdrop" onClick={props.onClose} />
+      <div className="vpn-card" role="dialog" aria-label="VPN privé">
+        <div className="vpn-head">
+          <span className={`vpn-shield ${connected ? 'on' : ''}`}>
+            {connected ? <ShieldCheck size={27} /> : <Shield size={27} />}
+          </span>
+          <span className="vpn-head-text">
+            <span className="vpn-title">VPN</span>
+            <br />
+            <span className={`vpn-status ${connected ? 'on' : ''}`}>
+              {connected
+                ? `Connecté${endpoint ? ` · ${endpoint}` : ''}`
+                : 'Non connecté'}
+            </span>
+          </span>
+          <span className="vpn-switch">
+            <Toggle on={connected} onToggle={props.onToggle} label="Activer le VPN privé" />
+          </span>
+        </div>
+        <div className="vpn-server-pill">
+          <MapPin size={16} />
+          <span>{endpoint ?? (connected ? props.status.detail : 'Aucun serveur configuré')}</span>
+        </div>
+        <button className="vpn-row" data-tv-focus onClick={props.onOpenSettings}>
+          <span className="vpn-row-ico">
+            <Zap size={19} />
+          </span>
+          <span className="vpn-row-text">
+            <span className="vpn-row-label">CHOISIR UN SERVEUR</span>
+            <br />
+            <span className="vpn-row-value">
+              {endpoint ??
+                (props.tunnel.mode === 'wireguard' ? 'Configuration importée' : 'Automatique')}
+            </span>
+          </span>
+          <ChevronRight size={18} className="vpn-row-chev" />
+        </button>
+        <div className="vpn-row static">
+          <span className="vpn-row-ico">
+            <Smartphone size={19} />
+          </span>
+          <span className="vpn-row-text">
+            <span className="vpn-row-value big">VPN système</span>
+            <br />
+            <span className="vpn-row-sub">
+              Protège chaque appli de cet appareil, pas seulement ROOST.
+            </span>
+          </span>
+          <span className="vpn-switch">
+            <Toggle on={connected} onToggle={props.onToggle} label="VPN système" />
+          </span>
+        </div>
+        {!configured && (
+          <p className="vpn-note">
+            ROOST ne fournit pas de serveur : importez la configuration WireGuard de
+            votre propre serveur dans les paramètres.
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

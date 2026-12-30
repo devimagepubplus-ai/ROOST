@@ -4,6 +4,8 @@ export type PlatformKind = 'electron' | 'capacitor' | 'web';
 
 export type TunnelMode = 'off' | 'http' | 'socks5' | 'relay' | 'wireguard';
 
+export type SearchEngine = 'duckduckgo' | 'google' | 'bing';
+
 export interface TunnelConfig {
   mode: TunnelMode;
   host: string;
@@ -39,6 +41,8 @@ export interface BrowserSettings {
   autoReconnect: boolean;
   /** Blocage des publicités et trackers connus. */
   blockAds: boolean;
+  /** Moteur utilisé quand la saisie n'est pas une adresse. */
+  searchEngine: SearchEngine;
   /** Nombre maximal d'onglets simultanés. */
   maxTabs: number;
   tunnel: TunnelConfig;
@@ -55,6 +59,7 @@ export const DEFAULT_SETTINGS: BrowserSettings = {
   tvMode: false,
   autoReconnect: true,
   blockAds: false,
+  searchEngine: 'duckduckgo',
   maxTabs: 16,
   tunnel: {
     mode: 'off',
@@ -149,7 +154,7 @@ export const MEDIA_EXTENSIONS: Record<MediaKind, string[]> = {
   iframe: ['.html', '.htm']
 };
 
-export function normalizeUrl(input: string): string {
+export function normalizeUrl(input: string, searchEngine: SearchEngine = 'duckduckgo'): string {
   const raw = input.trim();
   if (!raw) return 'roost://home';
   if (raw.startsWith('roost://')) return raw;
@@ -159,7 +164,10 @@ export function normalizeUrl(input: string): string {
   }
   // Recherche web si la saisie ne ressemble pas à un domaine
   if (!/^[^\s/]+\.[a-zA-Z]{2,}(:\d+)?(\/|$)/.test(raw)) {
-    return `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
+    const q = encodeURIComponent(raw);
+    if (searchEngine === 'google') return `https://www.google.com/search?q=${q}`;
+    if (searchEngine === 'bing') return `https://www.bing.com/search?q=${q}`;
+    return `https://duckduckgo.com/?q=${q}`;
   }
   return `https://${raw}`;
 }

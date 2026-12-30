@@ -8,6 +8,7 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Environment
 import android.view.View
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -60,6 +61,7 @@ class RoostNativePlugin : Plugin() {
     // shouldInterceptRequest (thread d'arrière-plan) ne doit JAMAIS toucher
     // aux WebView ni à des maps non protégées : c'était la cause du crash.
     private val lastUrlByTab = ConcurrentHashMap<String, String>()
+    private val lastChromeTapByTab = ConcurrentHashMap<String, Long>()
 
     private val diagLog = java.util.Collections.synchronizedList(mutableListOf<String>())
 
@@ -440,6 +442,18 @@ class RoostNativePlugin : Plugin() {
                 notifyTab(id, loading = newProgress in 1..99)
             }
 
+            override fun onShowCustomView(customView: View?, callback: WebChromeClient.CustomViewCallback?) {
+                super.onShowCustomView(customView, callback)
+                val o = JSObject(); o.put("id", id)
+                notifySafe("fullscreenEnter", o)
+            }
+
+            override fun onHideCustomView() {
+                super.onHideCustomView()
+                val o = JSObject(); o.put("id", id)
+                notifySafe("fullscreenExit", o)
+            }
+
             override fun onReceivedIcon(view: WebView?, icon: android.graphics.Bitmap?) {
                 super.onReceivedIcon(view, icon)
                 if (icon != null) {
@@ -455,6 +469,26 @@ class RoostNativePlugin : Plugin() {
                     }
                 }
             }
+        }
+    }
+
+    /** Pendant une lecture, un toucher sur la page réveille la barre de navigation. */
+    private fun installChromeTapListener(wv: WebView, id: String) {
+        try {
+            wv.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    val now = System.currentTimeMillis()
+                    val last = lastChromeTapByTab[id] ?: 0L
+                    if (now - last > 800) {
+                        lastChromeTapByTab[id] = now
+                        val o = JSObject(); o.put("id", id)
+                        notifySafe("chromeTap", o)
+                    }
+                }
+                false
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "chrome tap listener failed", e)
         }
     }
 
@@ -479,6 +513,7 @@ class RoostNativePlugin : Plugin() {
             }
             webView.webViewClient = tabClient(id)
             webView.webChromeClient = tabChromeClient(id)
+            installChromeTapListener(webView, id)
             webView.setDownloadListener(downloadListener(id))
             setBounds(webView, x, y, w, h)
             webView.visibility = View.GONE
@@ -743,6 +778,7 @@ class RoostNativePlugin : Plugin() {
                     applyBaseSettings(fresh.settings)
                     fresh.webViewClient = tabClient(id)
                     fresh.webChromeClient = tabChromeClient(id)
+                    installChromeTapListener(fresh, id)
                     fresh.setDownloadListener(downloadListener(id))
                     if (oldParams != null) {
                         fresh.layoutParams = oldParams

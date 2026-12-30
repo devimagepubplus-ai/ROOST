@@ -83,6 +83,18 @@ interface RoostNativePlugin {
     eventName: 'tunnelStatus',
     listener: (status: TunnelStatus) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'chromeTap',
+    listener: (data: { id?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'fullscreenEnter',
+    listener: (data: { id?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'fullscreenExit',
+    listener: (data: { id?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const nativePlugin: RoostNativePlugin | null = Capacitor.isNativePlatform()
