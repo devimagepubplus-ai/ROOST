@@ -4,10 +4,10 @@
  * Lance l'application réelle (Electron) en mode headless, pilote son
  * interface via le protocole de débogage Chrome (CDP), puis vérifie
  * qu'une vraie page se charge dans une vue d'onglet :
- *   1. vraie page HTTPS distante (https://example.com) ;
- *   2. création d'un onglet normal + chargement (page locale) ;
- *   3. navigation dans l'onglet existant ;
- *   4. onglet privé (session éphémère).
+ *   1. création d'un onglet normal + chargement (page locale) ;
+ *   2. navigation dans l'onglet existant ;
+ *   3. onglet privé (session éphémère) ;
+ *   4. vraie page HTTPS distante (https://example.com, certificat réel).
  *
  * Utilisation :
  *   node apps/desktop/scripts/smoke.mjs                      (app non packagée)
@@ -38,9 +38,14 @@ function fail(message) {
 
 /* Journal de résultat (écrit dans $ROOST_SMOKE_RESULT pour la CI). */
 const resultLines = [];
+function annotate(level, text) {
+  const clean = String(text).replace(/[\r\n]+/g, ' ').slice(0, 2000);
+  console.log(`::${level}::${clean}`);
+}
 function note(line) {
   resultLines.push(line);
   console.log(`[smoke] ${line}`);
+  annotate('notice', line);
 }
 function writeResult(verdict) {
   const content = [...resultLines, `VERDICT: ${verdict}`].join('\n') + '\n';
@@ -247,7 +252,43 @@ async function main() {
       }
     };
 
-    // 1) Vraie page HTTPS distante (certificat réel) : attrape les erreurs
+    // 1) Onglet normal : création + chargement réel
+    await shell.evaluate(
+      `(async () => { await window.roost.createTab('smoke1', ${JSON.stringify(url1)}); ` +
+        `await window.roost.activateTab('smoke1', ${JSON.stringify(url1)}, {x:0,y:0,width:1200,height:700}); })()`
+    );
+    const view1 = await waitFor('vue onglet normal', deadline, () =>
+      findView(url1, new Set())
+    );
+    console.log(`[smoke] vue créée (onglet normal) : ${view1.url}`);
+    await assertViewContent('contenu page 1', view1, 'ROOSTSMOKEOK', 'SMOKE_OK_1');
+    note('PASS 1/4 : page chargée dans un onglet normal');
+
+    // 2) Navigation dans l'onglet existant
+    await shell.evaluate(`window.roost.navigate('smoke1', ${JSON.stringify(url2)})`);
+    const view2 = await waitFor('vue après navigation', deadline, () =>
+      findView(url2, new Set())
+    );
+    await assertViewContent('contenu page 2', view2, 'ROOSTSMOKE2', 'SMOKE_OK_2');
+    note('PASS 2/4 : navigation dans l’onglet existant');
+
+    // 3) Onglet privé (session éphémère)
+    await shell.evaluate(
+      `(async () => { await window.roost.createTab('smokepriv', ${JSON.stringify(url1)}, true); ` +
+        `await window.roost.activateTab('smokepriv', ${JSON.stringify(url1)}, {x:0,y:0,width:1200,height:700}); })()`
+    );
+    const viewPriv = await waitFor('vue onglet privé', deadline, () =>
+      findView(url1, new Set([view1.id, view2.id]))
+    );
+    await assertViewContent(
+      'contenu page privée',
+      viewPriv,
+      'ROOSTSMOKEOK',
+      'SMOKE_OK_1'
+    );
+    note('PASS 3/4 : onglet privé (session éphémère)');
+
+    // 4) Vraie page HTTPS distante (certificat réel) : attrape les erreurs
     //    de vérification de certificat et les blocages réseau profonds.
     const httpsUrl = 'https://example.com/';
     await shell.evaluate(
@@ -265,43 +306,7 @@ async function main() {
       'Example Domain',
       httpsDeadline
     );
-    note('PASS 1/4 : page HTTPS réelle chargée (certificat accepté)');
-
-    // 2) Onglet normal : création + chargement réel
-    await shell.evaluate(
-      `(async () => { await window.roost.createTab('smoke1', ${JSON.stringify(url1)}); ` +
-        `await window.roost.activateTab('smoke1', ${JSON.stringify(url1)}, {x:0,y:0,width:1200,height:700}); })()`
-    );
-    const view1 = await waitFor('vue onglet normal', deadline, () =>
-      findView(url1, new Set())
-    );
-    console.log(`[smoke] vue créée (onglet normal) : ${view1.url}`);
-    await assertViewContent('contenu page 1', view1, 'ROOSTSMOKEOK', 'SMOKE_OK_1');
-    note('PASS 2/4 : page chargée dans un onglet normal');
-
-    // 2) Navigation dans l'onglet existant
-    await shell.evaluate(`window.roost.navigate('smoke1', ${JSON.stringify(url2)})`);
-    const view2 = await waitFor('vue après navigation', deadline, () =>
-      findView(url2, new Set())
-    );
-    await assertViewContent('contenu page 2', view2, 'ROOSTSMOKE2', 'SMOKE_OK_2');
-    note('PASS 3/4 : navigation dans l’onglet existant');
-
-    // 3) Onglet privé (session éphémère)
-    await shell.evaluate(
-      `(async () => { await window.roost.createTab('smokepriv', ${JSON.stringify(url1)}, true); ` +
-        `await window.roost.activateTab('smokepriv', ${JSON.stringify(url1)}, {x:0,y:0,width:1200,height:700}); })()`
-    );
-    const viewPriv = await waitFor('vue onglet privé', deadline, () =>
-      findView(url1, new Set([view1.id, view2.id]))
-    );
-    await assertViewContent(
-      'contenu page privée',
-      viewPriv,
-      'ROOSTSMOKEOK',
-      'SMOKE_OK_1'
-    );
-    note('PASS 4/4 : onglet privé (session éphémère)');
+    note('PASS 4/4 : page HTTPS réelle chargée (certificat accepté)');
 
     shell.close();
     writeResult('PASS');
@@ -309,6 +314,9 @@ async function main() {
   } catch (e) {
     console.error(`[smoke] SMOKE FAIL : ${e.message}`);
     writeResult(`FAIL: ${e.message}`);
+    annotate('error', `SMOKE FAIL: ${e.message}`);
+    const tail = appLog.split('\n').filter((l) => l.trim()).slice(-18);
+    for (const line of tail) annotate('warning', `app: ${line}`);
     try {
       const targets = await listTargets();
       console.error(
