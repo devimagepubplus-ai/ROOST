@@ -185,10 +185,13 @@ jobs:
             PID=$(adb shell pidof com.roost.browser || true)
             echo "::notice::stage=pid pid=[$PID]"
             if [ -z "$PID" ]; then
-              SCAN=$(adb logcat -d -t 800 | grep -iE "FATAL EXCEPTION|AndroidRuntime|com.roost" | tail -25 | tr "\n" " " | cut -c1-1200 || true)
-              echo "::error::Crash scan logcat: $SCAN"
-              CRASH=$(adb logcat -d | grep -A 22 "FATAL EXCEPTION" | head -26 | tr "\n" " " | cut -c1-1200 || true)
+              adb logcat -d > /tmp/lc.txt || true
+              grep -A 22 'FATAL EXCEPTION' /tmp/lc.txt | head -26 > /tmp/crash.txt || true
+              CRASH=$(cat /tmp/crash.txt | tr '\n' ' ' || true)
               echo "::error::Crash au demarrage: $CRASH"
+              grep -iE 'AndroidRuntime|com.roost' /tmp/lc.txt | tail -15 > /tmp/scan.txt || true
+              SCAN=$(cat /tmp/scan.txt | tr '\n' ' ' || true)
+              echo "::error::Scan logcat: $SCAN"
               exit 1
             fi
             echo "::notice::OK processus vivant pid=$PID"
