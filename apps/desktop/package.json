@@ -62,5 +62,10 @@
       "category": "public.app-category.entertainment"
     },
     "electronVersion": "31.7.7"
+  },
+  "homepage": "https://github.com/devimagepubplus-ai/ROOST",
+  "author": {
+    "name": "ROOST Browser",
+    "email": "devimagepubplus@gmail.com"
   }
 }
