@@ -3,10 +3,51 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ROOST Browser — Téléchargement (Android, Windows, Linux, Android TV)</title>
-<meta name="description" content="Téléchargez ROOST Browser pour Android, Android TV, Windows et Linux : le navigateur pensé pour suivre vos contenus vidéo en continu.">
+<title>ROOST Browser — Téléchargement (Android, Windows, Linux, macOS, Android TV)</title>
+<meta name="description" content="Téléchargez ROOST Browser pour Android, Android TV, Windows, Linux et macOS : le navigateur pensé pour suivre vos contenus vidéo en continu.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff3d5a'/%3E%3Cstop offset='1' stop-color='%23ff7a59'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='url(%23g)'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<style>
+:root{--bg:#0b0b0f;--bg-soft:#14141a;--card:#17171f;--border:#262633;--text:#f2f2f5;--muted:#9a9aa8;--accent:#ff3d5a;--accent-2:#ff7a59;--radius:18px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:4px;font-size:17px}
+.logo-dot{width:12px;height:12px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+.topbar nav a{color:var(--muted);text-decoration:none;font-size:14px;margin-left:22px}
+.topbar nav a:hover{color:var(--text)}
+.hero{text-align:center;padding:54px 0 30px}
+.wordmark{font-size:clamp(56px,12vw,110px);font-weight:900;letter-spacing:10px;line-height:1;background:linear-gradient(120deg,#ffffff 20%,var(--accent) 70%,var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tagline{color:var(--muted);font-size:clamp(16px,2.6vw,21px);margin-top:16px}
+.hero-cta{margin-top:32px}
+.btn-main{display:inline-block;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-weight:700;font-size:17px;padding:16px 34px;border-radius:999px;text-decoration:none;box-shadow:0 10px 30px rgba(255,61,90,.35);transition:transform .15s ease,box-shadow .15s ease}
+.btn-main:hover{transform:translateY(-2px);box-shadow:0 14px 36px rgba(255,61,90,.45)}
+.hero-note{color:var(--muted);font-size:13px;margin-top:14px}
+.platforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;padding:36px 0 8px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:26px 24px;position:relative;transition:border-color .2s ease,transform .2s ease}
+.card:hover{transform:translateY(-3px)}
+.card.recommended{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 12px 32px rgba(255,61,90,.18)}
+.badge{display:none;position:absolute;top:-11px;right:18px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:11px;font-weight:700;letter-spacing:.4px;padding:4px 12px;border-radius:999px}
+.card.recommended .badge{display:inline-block}
+.card h2{font-size:21px;margin-bottom:4px;display:flex;align-items:center;gap:10px}
+.card .sub{color:var(--muted);font-size:14px;margin-bottom:18px}
+.card .icon{font-size:24px}
+.dl{display:block;text-align:center;background:var(--bg-soft);border:1px solid var(--border);color:var(--text);font-weight:600;padding:13px 16px;border-radius:12px;text-decoration:none;margin-bottom:10px;transition:background .15s ease,border-color .15s ease}
+.dl:hover{border-color:var(--accent);background:#1d1d27}
+.dl.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));border:none;color:#fff}
+.dl.primary:hover{filter:brightness(1.08)}
+.dl small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:2px}
+.install-note{color:var(--muted);font-size:12.5px;margin-top:12px}
+.features{padding:52px 0 10px}
+.features h3{font-size:24px;text-align:center;margin-bottom:26px}
+.feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.feat{background:var(--bg-soft);border:1px solid var(--border);border-radius:14px;padding:18px}
+.feat b{display:block;margin-bottom:5px;font-size:15px}
+.feat span{color:var(--muted);font-size:13.5px}
+footer{border-top:1px solid var(--border);margin-top:56px;padding:26px 0 34px;color:var(--muted);font-size:13.5px;text-align:center}
+footer a{color:var(--muted)}
+footer a:hover{color:var(--text)}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -25,7 +66,7 @@
     <p class="tagline">Le navigateur pensé pour suivre vos contenus vidéo, en continu, partout.</p>
     <div class="hero-cta">
       <a class="btn-main" id="mainCta" href="#telecharger">Télécharger ROOST</a>
-      <p class="hero-note" id="mainNote">Android · Android TV · Windows · Linux</p>
+      <p class="hero-note" id="mainNote">Android · Android TV · Windows · Linux · macOS</p>
     </div>
   </section>
 
@@ -43,7 +84,7 @@
       <span class="badge">Pour votre appareil</span>
       <h2><span class="icon">🪟</span> Windows</h2>
       <p class="sub">Windows 10 et 11 — installeur complet en un clic.</p>
-      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-Setup-1.0.0.exe">Télécharger pour Windows<small>ROOST-Browser-Setup-1.0.0.exe</small></a>
+      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-Setup-1.0.0.exe">Télécharger pour Windows<small>ROOST-Browser-Setup-1.0.0.exe</small></a>
       <p class="install-note">Installeur non signé : si SmartScreen avertit, cliquez « Informations complémentaires » puis « Exécuter ».</p>
     </article>
 
@@ -51,9 +92,17 @@
       <span class="badge">Pour votre appareil</span>
       <h2><span class="icon">🐧</span> Linux</h2>
       <p class="sub">Ubuntu, Debian et la plupart des distributions.</p>
-      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-1.0.0-x86_64.AppImage">AppImage (portable)<small>ROOST-Browser-1.0.0-x86_64.AppImage</small></a>
-      <a class="dl" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-1.0.0-amd64.deb">Paquet .deb<small>ROOST-Browser-1.0.0-amd64.deb</small></a>
+      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-1.0.0-x86_64.AppImage">AppImage (portable)<small>ROOST-Browser-1.0.0-x86_64.AppImage</small></a>
+      <a class="dl" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-1.0.0-amd64.deb">Paquet .deb<small>ROOST-Browser-1.0.0-amd64.deb</small></a>
       <p class="install-note">AppImage : rendez le fichier exécutable (<code>chmod +x</code>) puis lancez-le. Ou installez le paquet .deb.</p>
+    </article>
+
+    <article class="card" id="card-mac">
+      <span class="badge">Pour votre appareil</span>
+      <h2><span class="icon">🍎</span> macOS</h2>
+      <p class="sub">Mac Apple Silicon (M1, M2, M3…) — image disque .dmg.</p>
+      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-1.0.0-arm64.dmg">Télécharger pour macOS<small>ROOST-Browser-1.0.0-arm64.dmg</small></a>
+      <p class="install-note">Non signé : au premier lancement, faites un clic droit sur ROOST → « Ouvrir » pour passer le Gatekeeper, puis glissez l’app dans Applications.</p>
     </article>
 
   </section>
@@ -81,9 +130,10 @@
 (function () {
   var LINKS = {
     android: "https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-20/ROOST-Browser-debug.apk",
-    windows: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-Setup-1.0.0.exe",
-    appimage: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-1.0.0-x86_64.AppImage",
-    deb: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-10/ROOST-Browser-1.0.0-amd64.deb",
+    windows: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-Setup-1.0.0.exe",
+    appimage: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-1.0.0-x86_64.AppImage",
+    deb: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-1.0.0-amd64.deb",
+    mac: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-11/ROOST-Browser-1.0.0-arm64.dmg",
     releases: "https://github.com/devimagepubplus-ai/ROOST/releases"
   };
 
@@ -119,9 +169,10 @@
     note.textContent = "AppImage portable — ou paquet .deb ci-dessous";
     highlight("card-linux");
   } else if (os === "mac") {
-    cta.href = LINKS.releases;
-    cta.textContent = "Voir les versions disponibles";
-    note.textContent = "Version macOS bientôt disponible — Android, Windows et Linux dès maintenant";
+    cta.href = LINKS.mac;
+    cta.textContent = "Télécharger pour macOS";
+    note.textContent = "Image .dmg pour Mac Apple Silicon";
+    highlight("card-mac");
   }
 })();
 </script>

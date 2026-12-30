@@ -60,7 +60,8 @@
       "target": [
         "dmg"
       ],
-      "category": "public.app-category.entertainment"
+      "category": "public.app-category.entertainment",
+      "artifactName": "ROOST-Browser-${version}-${arch}.${ext}"
     },
     "electronVersion": "31.7.7",
     "directories": {
