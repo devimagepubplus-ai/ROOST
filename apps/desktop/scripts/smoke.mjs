@@ -300,11 +300,13 @@ async function main() {
       findView(httpsUrl, new Set())
     );
     try {
+      // Marqueur de corps vide : seul le titre fait foi (example.com a
+      // changé le texte de sa page ; « Example Domain » n'y figure plus).
       await assertViewContent(
         'contenu HTTPS (example.com)',
         viewHttps,
         'Example Domain',
-        'Example Domain',
+        '',
         httpsDeadline
       );
     } catch (httpsErr) {
