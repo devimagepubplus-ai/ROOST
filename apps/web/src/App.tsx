@@ -286,7 +286,6 @@ export default function App() {
     mode: settings.tunnel.mode,
     detail: 'Tunnel désactivé'
   });
-  const [manualStream, setManualStream] = useState('');
   const [iframeNonces, setIframeNonces] = useState<Record<string, number>>({});
 
   const lastSettingsJsonRef = useRef<string>('');
@@ -633,32 +632,6 @@ export default function App() {
     [openInTab]
   );
 
-  const openManualStream = useCallback(
-    async (raw: string) => {
-      const value = raw.trim();
-      if (!value) return;
-      let url = value;
-      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) url = `https://${value}`;
-      const kind = detectMediaKind(url) ?? 'video';
-      const stream: DetectedStream = {
-        id: uid('stream'),
-        url,
-        pageUrl: url,
-        kind,
-        title: url,
-        detectedAt: Date.now()
-      };
-      setStreams((prev) => {
-        const next = [stream, ...prev.filter((s) => s.url !== url)].slice(0, 100);
-        saveJson('roost.streams.manual', next);
-        return next;
-      });
-      await openStreamInPlayer(stream);
-      setManualStream('');
-    },
-    [openStreamInPlayer]
-  );
-
   /* ---------- Barre d'adresse synchronisée ---------- */
   useEffect(() => {
     if (!addressEditing && activeTab) {
@@ -825,7 +798,6 @@ export default function App() {
       return (
         <HomePage
           onOpen={(u) => void openInTab(u)}
-          onOpenStream={(raw) => void openManualStream(raw)}
           onAddShortcut={(raw) => {
             const url = normalizeUrl(raw);
             if (isInternal(url)) return;
@@ -843,8 +815,6 @@ export default function App() {
           }
           history={history}
           bookmarks={bookmarks}
-          streams={streams}
-          onPlayStream={(s) => void openStreamInPlayer(s)}
         />
       );
     }
@@ -1149,9 +1119,6 @@ export default function App() {
             {panel === 'streams' && (
               <StreamsPanel
                 streams={streams}
-                manual={manualStream}
-                onManualChange={setManualStream}
-                onAddManual={() => void openManualStream(manualStream)}
                 onPlay={(s) => void openStreamInPlayer(s)}
                 onClear={() => {
                   setStreams([]);
@@ -1191,75 +1158,72 @@ export default function App() {
 
 function HomePage(props: {
   onOpen: (url: string) => void;
-  onOpenStream: (raw: string) => void;
   onAddShortcut: (url: string) => void;
   onRemoveShortcut: (id: string) => void;
   history: HistoryEntry[];
   bookmarks: BookmarkType[];
-  streams: DetectedStream[];
-  onPlayStream: (s: DetectedStream) => void;
 }) {
-  const [query, setQuery] = useState('');
-  const [streamUrl, setStreamUrl] = useState('');
   const [addingShortcut, setAddingShortcut] = useState(false);
   const [shortcutUrl, setShortcutUrl] = useState('');
 
-  const frequent = frequentSites(props.history);
+  // Raccourcis : favoris épingleés, sinon sites fréquents de l'historique.
+  const frequent = frequentSites(props.history, 8);
+  const tiles: Array<{
+    key: string;
+    url: string;
+    favicon?: string;
+    label: string;
+    bookmarkId?: string;
+  }> =
+    props.bookmarks.length > 0
+      ? props.bookmarks.map((b) => ({
+          key: b.id,
+          url: b.url,
+          favicon: b.favicon,
+          label: hostOf(b.url),
+          bookmarkId: b.id
+        }))
+      : frequent.map((f) => ({
+          key: `freq-${f.host}`,
+          url: f.url,
+          favicon: f.favicon,
+          label: f.host
+        }));
+
   const recentGroups = groupHistory(props.history).map((g) => ({
     ...g,
-    entries: g.entries.slice(0, 4)
+    entries: g.entries.slice(0, 6)
   }));
 
   return (
     <div className="home-page">
-      <div className="home-hero slim">
-        <form
-          className="home-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (query.trim()) props.onOpen(query.trim());
-          }}
-        >
-          <Search size={19} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher sur le web ou saisir une adresse…"
-            data-tv-focus
-            aria-label="Recherche"
-          />
-          <button type="submit" className="primary-btn" data-tv-focus>
-            Aller
-          </button>
-        </form>
-      </div>
-
-      {/* Raccourcis — tableau de bord type VYPN (tuiles arrondies + favicons) */}
-      <div className="home-section">
+      <div className="home-section" style={{ marginTop: 0 }}>
         <div className="home-toprow">
           <span className="section-label">RACCOURCIS</span>
           <span className="wordmark">ROOST</span>
         </div>
         <div className="dash-grid">
-          {props.bookmarks.map((b) => (
-            <div key={b.id} className="dash-item">
+          {tiles.map((t) => (
+            <div key={t.key} className="dash-item">
               <button
                 className="dash-tile"
                 data-tv-focus
-                onClick={() => props.onOpen(b.url)}
-                title={b.title || b.url}
+                onClick={() => props.onOpen(t.url)}
+                title={t.url}
               >
-                <SiteAvatar url={b.url} favicon={b.favicon} size={44} round={false} />
+                <SiteAvatar url={t.url} favicon={t.favicon} size={44} round={false} />
               </button>
-              <span className="dash-label">{hostOf(b.url)}</span>
-              <button
-                className="shortcut-remove"
-                onClick={() => props.onRemoveShortcut(b.id)}
-                aria-label="Retirer le raccourci"
-                title="Retirer le raccourci"
-              >
-                <X size={12} />
-              </button>
+              <span className="dash-label">{t.label}</span>
+              {t.bookmarkId && (
+                <button
+                  className="shortcut-remove"
+                  onClick={() => props.onRemoveShortcut(t.bookmarkId as string)}
+                  aria-label="Retirer le raccourci"
+                  title="Retirer le raccourci"
+                >
+                  <X size={12} />
+                </button>
+              )}
             </div>
           ))}
           <div className="dash-item">
@@ -1300,107 +1264,14 @@ function HomePage(props: {
             </button>
           </form>
         )}
-        {props.bookmarks.length === 0 && !addingShortcut && (
+        {tiles.length === 0 && !addingShortcut && (
           <p className="home-hint">
             Ajoutez vos sites préférés avec le bouton « + » : ils apparaîtront ici
-            avec leur icône, comme les raccourcis de VYPN.
+            avec leur icône.
           </p>
         )}
       </div>
 
-      {/* Continuer à regarder (flux détectés) */}
-      {props.streams.length > 0 && (
-        <div className="home-section">
-          <div className="home-section-head">
-            <Clock size={14} className="label-icon" />
-            CONTINUER À REGARDER
-          </div>
-          <div className="continue-row">
-            {props.streams.slice(0, 8).map((st) => (
-              <button
-                key={st.id}
-                className="continue-card"
-                data-tv-focus
-                onClick={() => props.onPlayStream(st)}
-                title={st.url}
-              >
-                <span className={`continue-thumb kind-${st.kind}`}>
-                  {streamKindIcon(st.kind)}
-                  <span className="continue-kind">{st.kind.toUpperCase()}</span>
-                </span>
-                <span className="continue-title">
-                  {st.title && st.title !== st.url
-                    ? st.title
-                    : hostOf(st.pageUrl || st.url)}
-                </span>
-                <span className="continue-sub">
-                  {st.kind === 'hls'
-                    ? 'Flux HLS'
-                    : st.kind === 'dash'
-                      ? 'Flux DASH'
-                      : st.kind === 'audio'
-                        ? 'Audio'
-                        : 'Vidéo'}{' '}
-                  · {formatHistoryTime(st.detectedAt)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Lire un flux directement */}
-      <div className="home-section">
-        <div className="home-section-head">
-          <Play size={14} fill="currentColor" className="label-icon" />
-          LIRE UN FLUX DIRECTEMENT
-        </div>
-        <form
-          className="stream-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (streamUrl.trim()) props.onOpenStream(streamUrl.trim());
-          }}
-        >
-          <input
-            value={streamUrl}
-            onChange={(e) => setStreamUrl(e.target.value)}
-            placeholder="Collez un lien .m3u8 (HLS), .mpd (DASH), .mp4, .mp3…"
-            data-tv-focus
-            aria-label="URL du flux"
-          />
-          <button type="submit" className="primary-btn" data-tv-focus>
-            <Play size={16} /> Lire
-          </button>
-        </form>
-      </div>
-
-      {/* Sites fréquents (déduits de l'historique, avec favicons) */}
-      {frequent.length > 0 && (
-        <div className="home-section">
-          <div className="home-section-head">
-            <Globe size={14} className="label-icon" />
-            SITES FRÉQUENTS
-          </div>
-          <div className="shortcut-grid">
-            {frequent.map((f) => (
-              <div key={f.host} className="shortcut-item">
-                <button
-                  className="shortcut-circle"
-                  data-tv-focus
-                  onClick={() => props.onOpen(f.url)}
-                  title={f.url}
-                >
-                  <SiteAvatar url={f.url} favicon={f.favicon} size={62} />
-                </button>
-                <span className="shortcut-label">{f.host}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Visités récemment : carte unique groupée par période */}
       {props.history.length > 0 && (
         <div className="home-section">
           <div className="home-section-head">
@@ -1798,9 +1669,6 @@ function SettingsPanel(props: {
 
 function StreamsPanel(props: {
   streams: DetectedStream[];
-  manual: string;
-  onManualChange: (v: string) => void;
-  onAddManual: () => void;
   onPlay: (s: DetectedStream) => void;
   onClear: () => void;
   onClose: () => void;
@@ -1818,25 +1686,6 @@ function StreamsPanel(props: {
           ROOST détecte automatiquement les flux HLS, DASH, audio et vidéo chargés par les
           pages ouvertes. Cliquez sur « Lire » pour les ouvrir dans le lecteur intégré.
         </p>
-        <form
-          className="stream-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            props.onAddManual();
-          }}
-          style={{ marginBottom: 16 }}
-        >
-          <input
-            value={props.manual}
-            onChange={(e) => props.onManualChange(e.target.value)}
-            placeholder="Coller manuellement un lien .m3u8 / .mpd / .mp4…"
-            data-tv-focus
-            aria-label="Lien de flux manuel"
-          />
-          <button type="submit" className="primary-btn" data-tv-focus>
-            <Play size={15} /> Lire
-          </button>
-        </form>
 
         {props.streams.length === 0 ? (
           <div className="empty-note">
