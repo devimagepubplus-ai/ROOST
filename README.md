@@ -85,8 +85,8 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 
 Un APK de test (debug) est publié automatiquement à chaque release CI :
 
-- **Téléchargement direct** : https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-18/ROOST-Browser-debug.apk
-- **Page de la release** : https://github.com/devimagepubplus-ai/ROOST/releases/tag/android-test-18
+- **Téléchargement direct** : https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-19/ROOST-Browser-debug.apk
+- **Page de la release** : https://github.com/devimagepubplus-ai/ROOST/releases/tag/android-test-19
 
 > Le dépôt est privé : ouvrez ces liens connecté avec le compte GitHub propriétaire.
 > Sur le téléphone : autorisez « Installer depuis des sources inconnues » pour le
