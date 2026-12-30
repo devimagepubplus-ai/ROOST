@@ -89,14 +89,30 @@ jobs:
 
       - name: Diagnostic API WireGuard et WebKit
         run: |
+          OUT=/tmp/wg-api.txt
+          : > $OUT
           curl -fsSL https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/1.0.20260102/tunnel-1.0.20260102.aar -o /tmp/tunnel.aar
           mkdir -p /tmp/tunnel && cd /tmp/tunnel && unzip -qo /tmp/tunnel.aar classes.jar
-          jar tf classes.jar | grep -E "(backend|config)/[A-Z][A-Za-z]*\.class" | while IFS= read -r c; do echo "::notice::WGCLASS $c"; done
-          for cls in com.wireguard.android.backend.GoBackend com.wireguard.android.backend.Backend com.wireguard.config.Config com.wireguard.android.backend.Tunnel; do javap -classpath classes.jar $cls | while IFS= read -r l; do echo "::notice::WG $cls :: $l"; done; done
+          echo "=== WG CLASSES ===" >> $OUT
+          jar tf classes.jar | grep -E "(backend|config)/" >> $OUT || true
+          for cls in com.wireguard.android.backend.GoBackend com.wireguard.android.backend.Backend com.wireguard.config.Config com.wireguard.android.backend.Tunnel com.wireguard.android.backend.Statistics; do echo "=== $cls ===" >> $OUT; javap -classpath classes.jar $cls >> $OUT 2>&1 || true; done
           curl -fsSL https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.12.1/webkit-1.12.1.aar -o /tmp/webkit.aar
           mkdir -p /tmp/webkit && cd /tmp/webkit && unzip -qo /tmp/webkit.aar classes.jar
-          jar tf classes.jar | grep -iE "proxy" | while IFS= read -r c; do echo "::notice::WKCLASS $c"; done
-          javap -classpath classes.jar androidx.webkit.WebViewCompat | grep -iE "proxy|override" | while IFS= read -r l; do echo "::notice::WK $l"; done
+          echo "=== WK PROXY CLASSES ===" >> $OUT
+          jar tf classes.jar | grep -iE "proxy" >> $OUT || true
+          echo "=== WK WebViewCompat (proxy/override) ===" >> $OUT
+          javap -classpath classes.jar androidx.webkit.WebViewCompat | grep -iE "proxy|override" >> $OUT || true
+          echo "=== WK WebViewFeature ===" >> $OUT
+          javap -classpath classes.jar androidx.webkit.WebViewFeature | grep -iE "PROXY" >> $OUT || true
+          wc -l $OUT
+
+      - name: Publier le diagnostic API
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-diagnostic
+          path: /tmp/wg-api.txt
+          if-no-files-found: ignore
 
       - name: Compiler l’APK debug
         working-directory: apps/mobile/android
