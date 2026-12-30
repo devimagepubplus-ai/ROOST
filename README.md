@@ -86,7 +86,7 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 **Site officiel : https://roost-browser.vercel.app** (liens directs ci-dessous)
 
 - **Android / Android TV (APK)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-28/ROOST-Browser-debug.apk
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-29/ROOST-Browser-debug.apk
 - **Windows (installeur .exe)** :
   https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-Setup-1.0.25.exe
 - **Linux (AppImage portable)** :
