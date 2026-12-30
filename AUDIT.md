@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 30/12/2026, après les releases `android-test-27` et `desktop-test-23`.
+État au 30/12/2026, après les releases `android-test-28` et `desktop-test-24`.
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-27`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-23`), builds CI GitHub Actions pour toutes les plateformes |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-28`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-24`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -30,6 +30,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 21 | Barre pendant les vidéos : ne doit jamais réapparaître (même au toucher) ; hors vidéo, toujours présente ; mises à jour **sans demande** à l'utilisateur | ✅ (`desktop-test-20` / `android-test-25`) : règle stricte sur tous les appareils — contenu vidéo (lecteur intégré, flux détecté, plein écran) = barre en `display:none` sans aucun espace et sans réapparition possible tant que l'on reste sur le contenu ; hors contenu = barre toujours affichée (auto-masquage supprimé). Mises à jour automatiques au lancement : desktop via electron-updater (téléchargement + installation/redémarrage automatiques, version `1.0.<build>`) ; Android = téléchargement auto de l'APK + ouverture auto de l'installeur système (la confirmation finale et l'autorisation « sources inconnues » sont imposées par Android, une seule fois) |
 | 22 | Ergonomie mobile : pas de rechargement en tirant vers le bas ; clavier qui reste ouvert après validation d'une URL ; contenu de la barre d'adresse à supprimer caractère par caractère | ✅ corrigé (`android-test-25` / `desktop-test-20`) : pull-to-refresh natif Android (tirage depuis le haut de page, annulé en pincement/plein écran) ; champ d'adresse défocalisé à la validation (clavier fermé) ; texte re-sélectionné après l'ouverture du clavier Android pour que taper remplace l'adresse ; desktop : F5/Ctrl+R dans les vues d'onglets |
 | 23 | Nettoyage intégral app (tous appareils) + site : textes techniques, mentions sécurité, aides/infobulles, commentaires et `console.log` ; logo du site ≠ logo de l'app | ✅ corrigé (`android-test-27` / `desktop-test-23`) : infobulles `title`, descriptions d'aide des réglages, barre d'aide TV, cadenas de la barre d'adresse, textes d'aide du lecteur et du panneau VPN retirés ; commentaires et `console.log` supprimés du code (web, desktop, relay, core, Kotlin) ; un seul logo (`assets/logo-source.png`) dérivé partout : icônes Android (adaptatives + legacy + splash), icône desktop, favicon/accueil web, logo du site (remplace l'ancien SVG) |
+| 24 | Bandeau de titre système « ROOST Browser » au-dessus des onglets sur la version installée (desktop) : barre inutile qui ne contient que le nom de l'app | ✅ corrigé (`desktop-test-24` / `android-test-28`) : fenêtre Electron sans cadre (`frame: false`), onglets tout en haut avec boutons réduire / agrandir-restaurer / fermer intégrés à la barre d'onglets (IPC preload↔main), déplacement de la fenêtre en glissant la barre d'onglets (`-webkit-app-region: drag`, boutons en `no-drag`), double-clic sur la barre = agrandir/restaurer ; aucun changement sur Android (pas de barre système) |
 
 ## Builds & publication
 
