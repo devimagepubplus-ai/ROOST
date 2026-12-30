@@ -5,12 +5,9 @@ import {
   AlertTriangle,
   AudioLines,
   ChevronLeft,
-  Download,
-  Gauge,
   Maximize,
   Minimize,
   Pause,
-  PictureInPicture2,
   Play,
   RefreshCw,
   RotateCcw,
@@ -29,11 +26,6 @@ interface Props {
   onBack: () => void;
 }
 
-interface Level {
-  index: number;
-  label: string;
-  bitrate?: number;
-}
 
 function inferKind(url: string, hint?: MediaKind | null): MediaKind {
   if (hint) return hint;
@@ -66,9 +58,6 @@ export default function MediaPlayer({
   const [volume, setVolume] = useState(1);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [rate, setRate] = useState(1);
-  const [levels, setLevels] = useState<Level[]>([]);
-  const [level, setLevel] = useState(-1);
   const [error, setError] = useState<string | null>(null);
   const [buffering, setBuffering] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -113,14 +102,6 @@ export default function MediaPlayer({
         hlsRef.current = hls;
         hls.loadSource(url);
         hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          const lv: Level[] = hls.levels.map((l, i) => ({
-            index: i,
-            label: l.height ? `${l.height}p` : `${Math.round((l.bitrate || 0) / 1000)} kbps`,
-            bitrate: l.bitrate
-          }));
-          setLevels(lv);
-        });
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (!data.fatal) return;
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -143,16 +124,6 @@ export default function MediaPlayer({
         const player = dashjs.MediaPlayer().create();
         dashRef.current = player as unknown as { destroy: () => void };
         player.initialize(video, url, autoplay && !isAudio ? true : autoplay);
-        player.on(dashjs.MediaPlayer.events.STREAM_ACTIVATED, () => {
-          const qualities = player.getBitrateInfoListFor('video');
-          setLevels(
-            qualities.map((q: { qualityIndex: number; bitrate: number; height?: number }, i: number) => ({
-              index: i,
-              label: q.height ? `${q.height}p` : `${Math.round(q.bitrate / 1000)} kbps`,
-              bitrate: q.bitrate
-            }))
-          );
-        });
         player.on(dashjs.MediaPlayer.events.ERROR, () => {
           setError('Erreur de lecture du flux DASH.');
           setBuffering(false);
@@ -166,7 +137,6 @@ export default function MediaPlayer({
       video.src = url;
     }
 
-    video.playbackRate = rate;
     if (autoplay) {
       video.play().catch(() => {
         setMuted(true);
@@ -251,32 +221,6 @@ export default function MediaPlayer({
     }
   };
 
-  const togglePip = async () => {
-    const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<void> }) | null;
-    try {
-      if (!v) return;
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else await v.requestPictureInPicture?.();
-    } catch {
-    }
-  };
-
-  const changeLevel = (index: number) => {
-    setLevel(index);
-    if (hlsRef.current) hlsRef.current.currentLevel = index;
-    else if (dashRef.current) {
-      const p = dashRef.current as unknown as {
-        setQualityFor: (t: string, q: number, auto: boolean) => void;
-      };
-      p.setQualityFor('video', index >= 0 ? index : 0, index < 0);
-    }
-  };
-
-  const changeRate = (r: number) => {
-    setRate(r);
-    if (videoRef.current) videoRef.current.playbackRate = r;
-  };
-
   const fmt = (s: number) => {
     if (!Number.isFinite(s)) return '—';
     const h = Math.floor(s / 3600);
@@ -305,16 +249,6 @@ export default function MediaPlayer({
           {title || 'Lecteur ROOST'}
           {isLive && <span className="live-badge">EN DIRECT</span>}
         </div>
-        <a
-          className="icon-btn"
-          href={url}
-          download
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Télécharger le flux"
-        >
-          <Download size={20} />
-        </a>
       </div>
 
       <div className={`audio-visual ${kindResolved === 'audio' ? 'visible' : ''}`}>
@@ -442,35 +376,6 @@ export default function MediaPlayer({
             {fmt(time)} / {isLive ? '∞' : fmt(duration)}
           </span>
           <div className="spacer" />
-          {levels.length > 1 && (
-            <label className="select-wrap" title="Qualité">
-              <Gauge size={16} />
-              <select
-                value={level}
-                onChange={(e) => changeLevel(Number(e.target.value))}
-                data-tv-focus
-                aria-label="Qualité vidéo"
-              >
-                <option value={-1}>Auto</option>
-                {levels.map((l) => (
-                  <option key={l.index} value={l.index}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button
-            className="icon-btn"
-            onClick={() => changeRate(rate >= 2 ? 1 : rate === 1 ? 1.5 : 2)}
-            data-tv-focus
-            title="Vitesse de lecture"
-          >
-            <span className="rate-label">{rate}x</span>
-          </button>
-          <button className="icon-btn" onClick={togglePip} data-tv-focus aria-label="Image dans l'image">
-            <PictureInPicture2 size={20} />
-          </button>
           <button className="icon-btn" onClick={toggleFullscreen} data-tv-focus aria-label="Plein écran">
             {isFullscreen ? <Minimize size={20} /> : <Maximize size={20} />}
           </button>

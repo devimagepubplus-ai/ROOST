@@ -234,27 +234,6 @@ function saveJson(key: string, value: unknown): void {
   }
 }
 
-function jlog(msg: string): void {
-  try {
-    const key = 'roost.jlog';
-    const raw = loadJson<Array<{ t: number; msg: string }>>(key, []);
-    raw.push({ t: Date.now(), msg });
-    while (raw.length > 80) raw.shift();
-    saveJson(key, raw);
-  } catch {
-  }
-}
-
-function readJlog(): string {
-  try {
-    const arr = loadJson<Array<{ t: number; msg: string }>>('roost.jlog', []);
-    return arr
-      .map((e) => `${new Date(e.t).toLocaleTimeString('fr-FR')} ${e.msg}`)
-      .join('\n');
-  } catch {
-    return '';
-  }
-}
 
 function isInternal(url: string): boolean {
   return url.startsWith('roost://');
@@ -745,7 +724,6 @@ export default function App() {
   const openInTab = useCallback(
     async (rawUrl: string, activate = true, isPrivate = false): Promise<string> => {
       const url = normalizeUrl(rawUrl, settings.searchEngine);
-      jlog(`openInTab ${url}${isPrivate ? ' (privé)' : ''}`);
       const tab: RoostTab = {
         id: uid('tab'),
         url,
@@ -775,7 +753,6 @@ export default function App() {
           const res = await nativeRef.current
             .createTab({ id: tab.id, url, private: isPrivate, ...getBounds() })
             .catch(() => null);
-          jlog(`createTab natif ok=${res?.ok}`);
           if (res && res.ok === false) {
             showToast("Page impossible à ouvrir");
           }
@@ -793,7 +770,6 @@ export default function App() {
   const navigateActive = useCallback(
     async (raw: string) => {
       const url = normalizeUrl(raw, settings.searchEngine);
-      jlog(`navigateActive ${url}`);
       if (!activeTab) {
         await openInTab(url);
         return;
@@ -1685,23 +1661,6 @@ function SettingsPanel(props: {
 }) {
   const { settings, onChange } = props;
   const t = settings.tunnel;
-  const [diagText, setDiagText] = useState<string | null>(null);
-
-  const loadDiagnostic = async () => {
-    let nativeLog = '';
-    try {
-      const p = getNativePlugin();
-      if (p) {
-        const res = await p.getDiagnosticLog();
-        nativeLog = res.log || '';
-      }
-    } catch {
-    }
-    jlog('journal de diagnostic généré depuis les réglages');
-    setDiagText(
-      `=== Journal application ===\n${readJlog() || '(vide)'}\n\n=== Journal natif Android ===\n${nativeLog || '(aucun — non Android ou plugin indisponible)'}`
-    );
-  };
 
   return (
     <>
@@ -1921,36 +1880,6 @@ function SettingsPanel(props: {
           />
         </div>
 
-        <div className="setting-group">
-          <h3>Diagnostic</h3>
-          <button className="mini-btn" onClick={() => void loadDiagnostic()} data-tv-focus>
-            Générer le journal
-          </button>
-          {diagText !== null && (
-            <>
-              <textarea
-                className="text-area"
-                readOnly
-                value={diagText}
-                style={{ minHeight: 220, marginTop: 12 }}
-                aria-label="Journal de diagnostic"
-              />
-              <button
-                className="mini-btn"
-                style={{ marginTop: 8 }}
-                data-tv-focus
-                onClick={() => {
-                  try {
-                    void navigator.clipboard?.writeText(diagText);
-                  } catch {
-                  }
-                }}
-              >
-                Copier le journal
-              </button>
-            </>
-          )}
-        </div>
       </div>
     </>
   );

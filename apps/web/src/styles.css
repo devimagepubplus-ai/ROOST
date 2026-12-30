@@ -777,27 +777,6 @@ textarea {
   flex: 1;
 }
 
-.select-wrap {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: #cfd8ec;
-  font-size: 13px;
-}
-
-.select-wrap select {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 6px 8px;
-  outline: none;
-}
-
-.rate-label {
-  font-size: 13px;
-  font-weight: 700;
-}
-
 .big-play {
   position: absolute;
   left: 50%;

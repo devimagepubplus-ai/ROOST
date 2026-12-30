@@ -47,9 +47,6 @@ jobs:
           - os: ubuntu-latest
             target: linux
             script: dist:linux
-          - os: macos-latest
-            target: macos
-            script: dist:mac
     runs-on: ${{ matrix.os }}
     steps:
       - name: Récupérer le code
@@ -198,22 +195,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release-tag.outputs.tag }}
-          name: ROOST Browser — Windows / Linux / macOS (test) ${{ steps.release-tag.outputs.tag }}
+          name: ROOST — Windows / Linux (test) ${{ steps.release-tag.outputs.tag }}
           body: |
-            Version de test Windows / Linux / macOS de ROOST Browser.
+            Version de test Windows / Linux de ROOST.
 
             - Windows : ROOST-Browser-Setup-*.exe (installeur NSIS, non signé :
               confirmez « Informations complémentaires » puis « Exécuter » si
               Windows SmartScreen vous avertit).
             - Linux : fichier .AppImage (exécutable directement) ou paquet .deb
               (Debian / Ubuntu).
-            - macOS : fichier .dmg (non signé : au premier lancement, clic
-              droit sur l’app → « Ouvrir » pour passer le Gatekeeper).
           fail_on_unmatched_files: false
           files: |
             desktop-dist/*.exe
             desktop-dist/*.AppImage
             desktop-dist/*.deb
-            desktop-dist/*.dmg
             desktop-dist/*.yml
             desktop-dist/*.blockmap

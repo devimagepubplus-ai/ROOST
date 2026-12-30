@@ -74,7 +74,6 @@ interface RoostNativePlugin {
   tabReload(options: { id: string }): Promise<{ ok: boolean }>;
   tabStop(options: { id: string }): Promise<{ ok: boolean }>;
   downloadUrl(options: { url: string }): Promise<{ ok: boolean }>;
-  getDiagnosticLog(): Promise<{ log: string }>;
   addListener(
     eventName: 'tabUpdated',
     listener: (tab: RoostTab) => void

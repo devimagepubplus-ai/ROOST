@@ -656,7 +656,7 @@ async function applyWireGuardDesktop(): Promise<void> {
       connected: false,
       mode: 'wireguard',
       detail:
-        'Sur Windows/macOS, activez le tunnel avec le client WireGuard officiel, puis utilisez le mode Proxy/Relais si besoin.'
+        'Sur Windows, activez le tunnel avec le client WireGuard officiel, puis utilisez le mode Proxy/Relais si besoin.'
     });
     return;
   }

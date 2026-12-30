@@ -60,18 +60,6 @@ class RoostNativePlugin : Plugin() {
     private val lastUrlByTab = ConcurrentHashMap<String, String>()
     private val lastChromeTapByTab = ConcurrentHashMap<String, Long>()
 
-    private val diagLog = java.util.Collections.synchronizedList(mutableListOf<String>())
-
-    private fun diag(tag: String, msg: String) {
-        try {
-            val line = "${System.currentTimeMillis()} [$tag] $msg"
-            diagLog.add(line)
-            while (diagLog.size > 150) diagLog.removeAt(0)
-            android.util.Log.i("RoostNative", "[$tag] $msg")
-        } catch (e: Exception) {
-        }
-    }
-
     private fun notifySafe(event: String, data: JSObject) {
         try {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -84,13 +72,6 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    @PluginMethod
-    fun getDiagnosticLog(call: PluginCall) {
-        val ret = JSObject()
-        val snapshot = synchronized(diagLog) { diagLog.toList() }
-        ret.put("log", snapshot.joinToString("\n"))
-        call.resolve(ret)
-    }
 
     @Volatile private var isNativeFullscreen = false
 
@@ -146,7 +127,6 @@ class RoostNativePlugin : Plugin() {
 
     override fun load() {
         super.load()
-        diag("load", "plugin chargé")
         try {
             val bridgeWebView = bridge.webView
             applyBaseSettings(bridgeWebView.settings, forBridgeUi = true)
@@ -206,7 +186,6 @@ class RoostNativePlugin : Plugin() {
         autoplayEnabled = call.getBoolean("autoplay", true) ?: true
         keepAwakeEnabled = call.getBoolean("keepAwake", false) ?: false
         customUserAgent = call.getString("userAgent")?.takeIf { it.isNotBlank() }
-        diag("configure", "mixed=$mixedContent certs=$ignoreCertErrors autoplay=$autoplayEnabled keepAwake=$keepAwakeEnabled")
 
         activity.runOnUiThread {
             try {
@@ -581,7 +560,6 @@ class RoostNativePlugin : Plugin() {
                                 (event.rawY - downRawY) > triggerPx
                             resetPull(true)
                             if (refresh) {
-                                diag("pullRefresh", "rechargement onglet $id")
                                 wv.reload()
                             }
                             true
@@ -609,7 +587,6 @@ class RoostNativePlugin : Plugin() {
 
         activity.runOnUiThread {
             try {
-            diag("createTab", "id=$id url=$url prive=$isPrivate")
             val webView = WebView(activity)
             applyBaseSettings(webView.settings)
             hardenWebView(webView)
@@ -652,7 +629,6 @@ class RoostNativePlugin : Plugin() {
         val h = (call.getDouble("height") ?: 0.0).toFloat()
         activity.runOnUiThread {
             try {
-            diag("showTab", "id=$id")
             for ((tabId, tab) in tabs) {
                 if (tabId == id) {
                     tab.webView.visibility = View.VISIBLE
@@ -721,7 +697,6 @@ class RoostNativePlugin : Plugin() {
                 tabs[id]?.webView?.loadUrl(url)
             } catch (e: Exception) {
                 android.util.Log.e("RoostNative", "navigateTab failed", e)
-                diag("navigate", "echec: ${e.message}")
             }
         }
         val ret = JSObject(); ret.put("ok", true)
@@ -862,7 +837,6 @@ class RoostNativePlugin : Plugin() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    diag("pageError", "url=${request?.url} err=${error?.description}")
                     notifyTab(id, loading = false)
                 }
             }
@@ -894,7 +868,6 @@ class RoostNativePlugin : Plugin() {
                 detail: android.webkit.RenderProcessGoneDetail?
             ): Boolean {
                 android.util.Log.w("RoostNative", "RenderProcessGone tab=$id, recréation")
-                diag("renderer", "gone tab=$id, recréation de la vue")
                 try {
                     val tab = tabs[id]
                     val url = tab?.webView?.url ?: "about:blank"

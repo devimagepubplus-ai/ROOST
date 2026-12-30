@@ -10,7 +10,6 @@
     "start": "electron .",
     "dist:win": "electron-builder --win nsis",
     "dist:linux": "electron-builder --linux AppImage deb",
-    "dist:mac": "electron-builder --mac dmg",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -55,13 +54,6 @@
       ],
       "category": "Network",
       "maintainer": "ROOST",
-      "artifactName": "ROOST-Browser-${version}-${arch}.${ext}"
-    },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.entertainment",
       "artifactName": "ROOST-Browser-${version}-${arch}.${ext}"
     },
     "electronVersion": "31.7.7",

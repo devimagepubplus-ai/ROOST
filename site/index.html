@@ -57,11 +57,6 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
       <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-x86_64.AppImage">AppImage<small>ROOST-Browser-1.0.27-x86_64.AppImage</small></a>
       <a class="dl" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-amd64.deb">Paquet .deb<small>ROOST-Browser-1.0.27-amd64.deb</small></a>
     </article>
-
-    <article class="card" id="card-mac">
-      <h2>🍎 macOS</h2>
-      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-arm64.dmg">Télécharger pour macOS<small>ROOST-Browser-1.0.27-arm64.dmg</small></a>
-    </article>
   </div>
 </div>
 
@@ -71,13 +66,11 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
     android: "https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-33/ROOST-Browser-debug.apk",
     windows: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-Setup-1.0.27.exe",
     linux: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-x86_64.AppImage",
-    mac: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-arm64.dmg"
   };
   var LABELS = {
     android: ["Télécharger pour Android", "Android"],
     windows: ["Télécharger pour Windows", "Windows"],
     linux: ["Télécharger pour Linux", "Linux"],
-    mac: ["Télécharger pour macOS", "macOS"]
   };
   var ua = navigator.userAgent || "";
   var platform = (navigator.platform || "").toLowerCase();
@@ -85,8 +78,7 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
   if (/android/i.test(ua)) os = "android";
   else if (/win/i.test(platform) || /windows/i.test(ua)) os = "windows";
   else if (/linux/i.test(platform) || /x11/i.test(ua)) os = "linux";
-  else if (/mac/i.test(platform)) os = "mac";
-  var map = { android: "card-android", windows: "card-windows", linux: "card-linux", mac: "card-mac" };
+  var map = { android: "card-android", windows: "card-windows", linux: "card-linux" };
   var card = document.getElementById(map[os]);
   if (card) card.classList.add("recommended");
   if (LABELS[os]) {
@@ -117,14 +109,12 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
     var exeUrl = setAsset('card-windows', 0, '.exe', desk);
     var appUrl = setAsset('card-linux', 0, '.appimage', desk);
     setAsset('card-linux', 1, '.deb', desk);
-    var dmgUrl = setAsset('card-mac', 0, '.dmg', desk);
     var cta = document.getElementById('mainCta');
     if (!cta) return;
     var href = (cta.getAttribute('href') || '').toLowerCase();
     if (href.endsWith('.apk') && apkUrl) cta.href = apkUrl;
     else if (href.endsWith('.exe') && exeUrl) cta.href = exeUrl;
     else if (href.endsWith('.appimage') && appUrl) cta.href = appUrl;
-    else if (href.endsWith('.dmg') && dmgUrl) cta.href = dmgUrl;
   }
   fetch('https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30', {
     headers: { Accept: 'application/vnd.github+json' }

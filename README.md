@@ -93,8 +93,6 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
   https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-x86_64.AppImage
 - **Linux (paquet .deb)** :
   https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-amd64.deb
-- **macOS (image .dmg, Apple Silicon)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-arm64.dmg
 - **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
 > Le dépôt est **public** : les téléchargements directs fonctionnent sans
@@ -110,7 +108,7 @@ Le workflow `.github/workflows/build-android.yml` compile l’APK sur GitHub
 Actions (JDK 17, SDK Android 34) ; un push dont le message contient
 `[release-android]` publie une nouvelle release `android-test-<n>`.
 Le workflow `.github/workflows/build-desktop.yml` compile les installeurs
-Windows/Linux/macOS ; un push contenant `[release-desktop]` publie une release
+Windows/Linux ; un push contenant `[release-desktop]` publie une release
 `desktop-test-<n>`. Voir [`AUDIT.md`](AUDIT.md) pour l’état des demandes.
 
 ### Android / Android TV (Capacitor) — compilation locale
@@ -176,7 +174,7 @@ automatiquement.
   les lanceurs TV et se pilote entièrement au pavé directionnel (activez
   « Mode TV » dans les réglages ; il est conseillé de l'activer par défaut sur
   les TV via les réglages de l'appareil).
-- **WireGuard sur desktop Windows/macOS** : activez le tunnel avec le client
+- **WireGuard sur desktop Windows** : activez le tunnel avec le client
   WireGuard officiel, puis choisissez « Proxy HTTP » ou « Relais ROOST » pointant
   sur votre relais si vous voulez un routage applicatif plus fin. Sur Linux,
   ROOST peut lancer le tunnel lui-même (`wg-quick up`) à partir de la
