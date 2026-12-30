@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ROOST Browser — Téléchargement</title>
+<title>ROOST — Téléchargement</title>
 <link rel="icon" type="image/png" href="logo.png">
 <style>
 :root{
@@ -18,6 +18,8 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
 .brand{display:flex;flex-direction:column;align-items:center;gap:14px;margin-bottom:36px;text-align:center}
 .brand img{width:88px;height:88px}
 .brand .name{font-size:26px;font-weight:800;letter-spacing:8px}
+.hero-cta{min-width:min(340px,88vw);margin-top:10px}
+.hero-note{color:var(--muted);font-size:13px;min-height:16px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
 .card{background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--border);border-radius:var(--radius);padding:26px 22px}
 .card.recommended{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 10px 34px rgba(47,123,255,.28)}
@@ -35,9 +37,11 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
   <div class="brand">
     <img src="logo.png" alt="ROOST">
     <div class="name">ROOST</div>
+    <a class="dl primary hero-cta" id="mainCta" href="#telecharger">Télécharger ROOST</a>
+    <p class="hero-note" id="mainNote"></p>
   </div>
 
-  <div class="cards">
+  <div class="cards" id="telecharger">
     <article class="card" id="card-android">
       <h2>📱 Android &amp; Android TV</h2>
       <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-32/ROOST-Browser-debug.apk">Télécharger l’APK<small>ROOST-Browser-debug.apk</small></a>
@@ -63,6 +67,18 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
 
 <script>
 (function () {
+  var LINKS = {
+    android: "https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-32/ROOST-Browser-debug.apk",
+    windows: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-Setup-1.0.26.exe",
+    linux: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-1.0.26-x86_64.AppImage",
+    mac: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-1.0.26-arm64.dmg"
+  };
+  var LABELS = {
+    android: ["Télécharger pour Android", "Android"],
+    windows: ["Télécharger pour Windows", "Windows"],
+    linux: ["Télécharger pour Linux", "Linux"],
+    mac: ["Télécharger pour macOS", "macOS"]
+  };
   var ua = navigator.userAgent || "";
   var platform = (navigator.platform || "").toLowerCase();
   var os = "autre";
@@ -73,6 +89,12 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
   var map = { android: "card-android", windows: "card-windows", linux: "card-linux", mac: "card-mac" };
   var card = document.getElementById(map[os]);
   if (card) card.classList.add("recommended");
+  if (LABELS[os]) {
+    var cta = document.getElementById("mainCta");
+    var note = document.getElementById("mainNote");
+    if (cta) { cta.href = LINKS[os]; cta.textContent = LABELS[os][0]; }
+    if (note) note.textContent = LABELS[os][1];
+  }
 })();
 </script>
 
@@ -91,11 +113,18 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
     if (links[index]) links[index].href = found.browser_download_url;
   }
   function apply(andr, desk) {
-    setAsset('card-android', 0, '.apk', andr);
-    setAsset('card-windows', 0, '.exe', desk);
-    setAsset('card-linux', 0, '.appimage', desk);
+    var apkUrl = setAsset('card-android', 0, '.apk', andr);
+    var exeUrl = setAsset('card-windows', 0, '.exe', desk);
+    var appUrl = setAsset('card-linux', 0, '.appimage', desk);
     setAsset('card-linux', 1, '.deb', desk);
-    setAsset('card-mac', 0, '.dmg', desk);
+    var dmgUrl = setAsset('card-mac', 0, '.dmg', desk);
+    var cta = document.getElementById('mainCta');
+    if (!cta) return;
+    var href = (cta.getAttribute('href') || '').toLowerCase();
+    if (href.endsWith('.apk') && apkUrl) cta.href = apkUrl;
+    else if (href.endsWith('.exe') && exeUrl) cta.href = exeUrl;
+    else if (href.endsWith('.appimage') && appUrl) cta.href = appUrl;
+    else if (href.endsWith('.dmg') && dmgUrl) cta.href = dmgUrl;
   }
   fetch('https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30', {
     headers: { Accept: 'application/vnd.github+json' }

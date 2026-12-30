@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ROOST Browser</string>
-    <string name="title_activity_main">ROOST Browser</string>
+    <string name="app_name">ROOST</string>
+    <string name="title_activity_main">ROOST</string>
     <string name="package_name">com.roost.browser</string>
     <string name="custom_url_scheme">com.roost.browser</string>
 </resources>

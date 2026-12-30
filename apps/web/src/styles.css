@@ -823,16 +823,26 @@ textarea {
 
 .player-buffering {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  background: #000;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  color: #cfd8ec;
-  font-size: 14px;
+  justify-content: center;
   z-index: 4;
+}
+
+.player-buffering .spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #9aa3b2;
+  border: 0;
+  animation: dotPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { transform: scale(0.85); opacity: 0.55; }
+  50% { transform: scale(1.15); opacity: 1; }
 }
 
 .spinner {
@@ -2573,6 +2583,12 @@ body {
 .ota-logo {
   width: 88px;
   height: 88px;
+  animation: otaPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes otaPulse {
+  0%, 100% { transform: scale(1); opacity: 0.88; }
+  50% { transform: scale(1.07); opacity: 1; }
 }
 
 .ota-title {

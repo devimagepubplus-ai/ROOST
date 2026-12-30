@@ -1,4 +1,4 @@
-# ROOST Browser
+# ROOST
 
 Navigateur multi-plateforme (Windows, Linux, Android, Android TV) conçu pour la
 lecture de **contenus mixtes** : pages web classiques, flux **HLS** (`.m3u8`),

@@ -962,7 +962,7 @@ class RoostNativePlugin : Plugin() {
             val req = DownloadManager.Request(Uri.parse(url))
             req.setMimeType(mimetype)
             req.setTitle(guessFilename(url, null))
-            req.setDescription("Téléchargé via ROOST Browser")
+            req.setDescription("Téléchargé via ROOST")
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, guessFilename(url, null))
             dm.enqueue(req)

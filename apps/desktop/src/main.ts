@@ -882,7 +882,7 @@ function createWindow(): BrowserWindow {
     height: 900,
     minWidth: 720,
     minHeight: 480,
-    title: 'ROOST Browser',
+    title: 'ROOST',
     frame: false,
     backgroundColor: '#0b0e17',
     autoHideMenuBar: true,

@@ -2,7 +2,7 @@
   "name": "@roost/desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "ROOST Browser — client Windows / Linux (Electron)",
+  "description": "ROOST — client Windows / Linux (Electron)",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -27,7 +27,7 @@
   },
   "build": {
     "appId": "com.roost.browser",
-    "productName": "ROOST Browser",
+    "productName": "ROOST",
     "files": [
       "dist/**",
       "package.json",
@@ -75,7 +75,7 @@
   },
   "homepage": "https://github.com/devimagepubplus-ai/ROOST",
   "author": {
-    "name": "ROOST Browser",
+    "name": "ROOST",
     "email": "devimagepubplus@gmail.com"
   }
 }
