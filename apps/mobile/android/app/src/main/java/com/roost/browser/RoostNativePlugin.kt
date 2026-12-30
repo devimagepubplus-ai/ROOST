@@ -20,6 +20,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResult
 import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyControllerCallback
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getcapacitor.BridgeWebViewClient
@@ -247,16 +248,11 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    private fun findProxyCallbackClass(): Class<*> {
-        val m = WebViewCompat::class.java.methods.firstOrNull { it.name == "setProxyOverride" }
-        return m?.parameterTypes?.lastOrNull()
-            ?: Class.forName("androidx.webkit.WebViewCompat\$ProxyControllerCallback")
-    }
-
-    private fun noopProxyCallback(type: Class<*> = findProxyCallbackClass()): Any {
+    private fun noopProxyCallback(): ProxyControllerCallback {
         return JavaProxy.newProxyInstance(
-            type.classLoader, arrayOf(type)
-        ) { _, _, _ -> null }
+            ProxyControllerCallback::class.java.classLoader,
+            arrayOf(ProxyControllerCallback::class.java)
+        ) { _, _, _ -> null } as ProxyControllerCallback
     }
 
     /* ---------------- WireGuard (VPN) ---------------- */

@@ -1,0 +1,84 @@
+name: Build Android APK
+
+# Compile l'APK Android (debug) de ROOST Browser sur un runner GitHub,
+# puis le publie en artefact et, si release_tag est fourni, en release GitHub.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag de release GitHub à créer avec l’APK (vide = artefact seulement)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Installer Android SDK 34
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Dépendances npm
+        run: npm ci --ignore-scripts
+
+      - name: Compiler le core et l’interface web
+        run: |
+          npm run build:core
+          npm run build:web
+
+      - name: Synchroniser Capacitor
+        working-directory: apps/mobile
+        run: npx cap sync android
+
+      - name: Compiler l’APK debug
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Préparer le fichier APK
+        run: |
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk ROOST-Browser-debug.apk
+          ls -lh ROOST-Browser-debug.apk
+
+      - name: Publier l’artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROOST-Browser-debug-apk
+          path: ROOST-Browser-debug.apk
+
+      - name: Publier la release GitHub (si tag fourni)
+        if: ${{ inputs.release_tag != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ROOST Browser — Android (test) ${{ inputs.release_tag }}
+          body: |
+            Version de test Android / Android TV de ROOST Browser.
+
+            Installation : autorisez l’installation depuis des sources inconnues
+            sur l’appareil, puis ouvrez le fichier APK téléchargé.
+            Sur Android TV : envoyez l’APK sur la TV (adb install ou clé USB).
+          prerelease: true
+          files: ROOST-Browser-debug.apk
