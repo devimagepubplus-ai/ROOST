@@ -199,7 +199,7 @@ jobs:
           body: |
             Version de test Windows / Linux de ROOST.
 
-            - Windows : ROOST-Browser-Setup-*.exe (installeur NSIS, non signé :
+            - Windows : ROOST-Setup-*.exe (installeur NSIS, non signé :
               confirmez « Informations complémentaires » puis « Exécuter » si
               Windows SmartScreen vous avertit).
             - Linux : fichier .AppImage (exécutable directement) ou paquet .deb

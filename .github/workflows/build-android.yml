@@ -112,14 +112,15 @@ jobs:
 
       - name: Préparer le fichier APK
         run: |
-          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk ROOST-Browser-debug.apk
-          ls -lh ROOST-Browser-debug.apk
+          APK_NAME="ROOST-Android-1.0.${{ github.run_number }}.apk"
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          ls -lh "$APK_NAME"
 
       - name: Publier l’artefact
         uses: actions/upload-artifact@v4
         with:
-          name: ROOST-Browser-debug-apk
-          path: ROOST-Browser-debug.apk
+          name: ROOST-Android-1.0.${{ github.run_number }}
+          path: ROOST-Android-1.0.${{ github.run_number }}.apk
 
       - name: Déterminer le tag de release
         id: release-tag
@@ -137,14 +138,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release-tag.outputs.tag }}
-          name: ROOST Browser — Android (test) ${{ steps.release-tag.outputs.tag }}
+          name: ROOST — Android (test) ${{ steps.release-tag.outputs.tag }}
           body: |
-            Version de test Android / Android TV de ROOST Browser.
+            Version de test Android / Android TV de ROOST.
 
             Installation : autorisez l’installation depuis des sources inconnues
             sur l’appareil, puis ouvrez le fichier APK téléchargé.
             Sur Android TV : envoyez l’APK sur la TV (adb install ou clé USB).
           prerelease: true
           files: |
-            ROOST-Browser-debug.apk
+            ROOST-Android-1.0.${{ github.run_number }}.apk
             roost-web.zip
