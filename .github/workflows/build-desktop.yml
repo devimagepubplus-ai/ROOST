@@ -63,6 +63,8 @@ jobs:
               [ -f "$f" ] && chmod +x "$f" && echo "7za OK: $f"
             done
           done
+          echo "--- contenu de 7zip-bin ---"
+          find node_modules/7zip-bin -maxdepth 3 -type f | head -40
 
       - name: Compiler le core, l’interface web et le client desktop
         run: npm run build
