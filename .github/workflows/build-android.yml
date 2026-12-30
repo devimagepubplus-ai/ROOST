@@ -68,11 +68,22 @@ jobs:
           name: ROOST-Browser-debug-apk
           path: ROOST-Browser-debug.apk
 
-      - name: Publier la release GitHub (si tag fourni)
-        if: ${{ inputs.release_tag != '' }}
+      - name: Déterminer le tag de release
+        id: release-tag
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          elif echo "${{ github.event.head_commit.message }}" | grep -q '\[release-android\]'; then
+            echo "tag=android-test-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publier la release GitHub (si tag déterminé)
+        if: ${{ steps.release-tag.outputs.tag != '' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
+          tag_name: ${{ steps.release-tag.outputs.tag }}
           name: ROOST Browser — Android (test) ${{ inputs.release_tag }}
           body: |
             Version de test Android / Android TV de ROOST Browser.
