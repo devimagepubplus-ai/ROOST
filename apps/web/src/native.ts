@@ -46,7 +46,6 @@ interface RoostNativePlugin {
     userAgent?: string;
   }): Promise<{ ok: boolean }>;
   setKeepAwake(options: { on: boolean }): Promise<{ ok: boolean }>;
-  setMediaPlayback(options: { on: boolean }): Promise<{ ok: boolean }>;
   setProxy(options: {
     mode: string;
     host: string;

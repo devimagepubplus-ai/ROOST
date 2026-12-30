@@ -1,0 +1,131 @@
+name: Build Desktop Windows / Linux
+
+# Compile les installeurs Windows (NSIS) et Linux (AppImage + .deb) de
+# ROOST Browser (Electron), puis les publie en artefacts et, si demandé,
+# en release GitHub téléchargeable.
+# Publication d'une release : push dont le message contient « [release-desktop] »
+# (tag automatique desktop-test-<numéro d'exécution>).
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag de release GitHub à créer avec les installeurs (vide = artefacts seulement)'
+        required: false
+        type: string
+        default: ''
+  push:
+    branches:
+      - arena/a42dd345-roost
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/build-desktop.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows
+            script: dist:win
+          - os: ubuntu-latest
+            target: linux
+            script: dist:linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Dépendances npm
+        run: npm ci
+
+      - name: Compiler le core, l’interface web et le client desktop
+        run: npm run build
+
+      - name: Créer les installeurs (${{ matrix.target }})
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -o pipefail
+          npm run ${{ matrix.script }} 2>&1 | tee /tmp/electron-builder.log
+
+      - name: Extraire les erreurs de packaging
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f /tmp/electron-builder.log ]; then
+            echo "===== ERREURS ELECTRON-BUILDER ====="
+            grep -nEi "error|failed|exception|cannot|missing" /tmp/electron-builder.log | head -80 | while IFS= read -r line; do echo "::error::$line"; done
+            echo "===== FIN ERREURS ====="
+          fi
+
+      - name: Lister les installeurs
+        shell: bash
+        run: ls -lh apps/desktop/release || true
+
+      - name: Publier l’artefact (${{ matrix.target }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROOST-desktop-${{ matrix.target }}
+          path: apps/desktop/release/*
+          if-no-files-found: error
+
+  release-desktop:
+    needs: build-desktop
+    runs-on: ubuntu-latest
+    steps:
+      - name: Déterminer le tag de release
+        id: release-tag
+        run: |
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          elif echo "${{ github.event.head_commit.message }}" | grep -q '\[release-desktop\]'; then
+            echo "tag=desktop-test-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Télécharger les installeurs
+        if: ${{ steps.release-tag.outputs.tag != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ROOST-desktop-*
+          merge-multiple: true
+          path: desktop-dist
+
+      - name: Publier la release GitHub (si tag déterminé)
+        if: ${{ steps.release-tag.outputs.tag != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release-tag.outputs.tag }}
+          name: ROOST Browser — Windows / Linux (test) ${{ steps.release-tag.outputs.tag }}
+          body: |
+            Version de test Windows / Linux de ROOST Browser.
+
+            - Windows : ROOST-Browser-Setup-*.exe (installeur NSIS, non signé :
+              confirmez « Informations complémentaires » puis « Exécuter » si
+              Windows SmartScreen vous avertit).
+            - Linux : fichier .AppImage (exécutable directement) ou paquet .deb
+              (Debian / Ubuntu).
+          prerelease: true
+          fail_on_unmatched_files: false
+          files: |
+            desktop-dist/*.exe
+            desktop-dist/*.AppImage
+            desktop-dist/*.deb

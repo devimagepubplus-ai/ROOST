@@ -346,9 +346,9 @@ export default function App() {
   const [chromeVisible, setChromeVisible] = useState(true);
   const chromeTimerRef = useRef<number | null>(null);
   const overlayOpenRef = useRef(false);
+  const chromeVisibleRef = useRef(true);
   const restoredRef = useRef(false);
   const tvAutoRef = useRef(false);
-  const mediaPlayingRef = useRef(false);
   const chromeEligibleRef = useRef(false);
 
   const lastSettingsJsonRef = useRef<string>('');
@@ -356,6 +356,8 @@ export default function App() {
     Object.fromEntries(tabs.map((t) => [t.id, t.url]))
   );
   const toastTimerRef = useRef<number | null>(null);
+
+  chromeVisibleRef.current = chromeVisible;
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) ?? tabs[0],
@@ -603,14 +605,14 @@ export default function App() {
     const el = contentRef.current;
     if (!el) return { x: 0, y: 0, width: 0, height: 0 };
     const r = el.getBoundingClientRect();
-    // La barre de navigation est en surcouche visuelle (elle glisse au-dessus
-    // du contenu). La vue native garde TOUJOURS la même zone — celle qui est
-    // sous l'emplacement de la barre — affichée ou éclipsée : aucun
-    // redimensionnement, donc aucun décalage de la page ou de la vidéo.
-    const barH = Math.round(
+    // Barre affichée : la vue native commence juste sous elle (aucun espace
+    // vide). Barre éclipsée : plein écran (aucune bande figée ne reste).
+    const barH = chromeVisibleRef.current
+      ? Math.round(
       (document.querySelector('.toolbar')?.getBoundingClientRect().height ?? 0) +
         (document.querySelector('.tabs-bar')?.getBoundingClientRect().height ?? 0)
-    );
+      )
+      : 0;
     return {
       x: Math.round(r.left),
       y: Math.round(r.top) + barH,
@@ -692,6 +694,12 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab?.id, activeTab?.url]);
+
+  useEffect(() => {
+    if (overlayOpenRef.current) return;
+    if (activeTab && !isInternal(activeTab.url)) void syncNativeView(activeTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chromeVisible]);
 
   /* ---------- Restauration de la session précédente ---------- */
   useEffect(() => {
@@ -893,13 +901,6 @@ export default function App() {
     }
   };
 
-  const handlePlayerPlaying = useCallback((playing: boolean) => {
-    if (mediaPlayingRef.current === playing) return;
-    mediaPlayingRef.current = playing;
-    const p = nativeRef.current;
-    if (p) void p.setMediaPlayback({ on: playing }).catch(() => undefined);
-  }, []);
-
   const updateSettings = useCallback((partial: Partial<BrowserSettings>) => {
     setSettings((prev) => ({
       ...prev,
@@ -1098,7 +1099,6 @@ export default function App() {
           autoplay={settings.autoplay}
           keepAwake={settings.keepAwake}
           autoReconnect={settings.autoReconnect}
-          onPlayingChange={handlePlayerPlaying}
           onBack={() => void closeTab(activeTab.id)}
         />
       );

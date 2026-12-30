@@ -4,10 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.os.Environment
 import android.view.View
 import android.view.MotionEvent
@@ -146,13 +144,27 @@ class RoostNativePlugin : Plugin() {
         applyKeepAwakeFlag()
     }
 
+    /**
+     * Pas de lecture en arrière-plan : quand l'app passe en arrière-plan ou
+     * qu'un onglet est masqué, ses médias sont mis en pause explicitement.
+     */
+    private fun pauseTabMedia(wv: WebView) {
+        try {
+            wv.evaluateJavascript(
+                "(function(){try{document.querySelectorAll('video,audio').forEach(function(m){m.pause()})}catch(e){}})()",
+                null
+            )
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
     override fun handleOnPause() {
         super.handleOnPause()
-        // Ne pas pauser les WebViews d'onglets : la lecture audio doit
-        // continuer quand l'application passe en arrière-plan.
         for (tab in tabs.values) {
+            pauseTabMedia(tab.webView)
             try {
-                tab.webView.onResume()
+                tab.webView.onPause()
             } catch (e: Exception) {
                 // ignore
             }
@@ -168,37 +180,6 @@ class RoostNativePlugin : Plugin() {
                 // ignore
             }
         }
-    }
-
-    /* ---------------- Lecture audio en arrière-plan ---------------- */
-
-    private fun startMediaService() {
-        try {
-            val intent = Intent(activity, RoostMediaService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) {
-                activity.startForegroundService(intent)
-            } else {
-                activity.startService(intent)
-            }
-        } catch (e: Exception) {
-            diag("mediaService", "start failed: ${e.message}")
-        }
-    }
-
-    private fun stopMediaService() {
-        try {
-            activity.stopService(Intent(activity, RoostMediaService::class.java))
-        } catch (e: Exception) {
-            diag("mediaService", "stop failed: ${e.message}")
-        }
-    }
-
-    @PluginMethod
-    fun setMediaPlayback(call: PluginCall) {
-        val on = call.getBoolean("on", false) ?: false
-        if (on) startMediaService() else stopMediaService()
-        val ret = JSObject(); ret.put("ok", true)
-        call.resolve(ret)
     }
 
     /* ---------------- Réglages généraux ---------------- */
@@ -625,7 +606,12 @@ class RoostNativePlugin : Plugin() {
             try {
             diag("showTab", "id=$id")
             for ((tabId, tab) in tabs) {
-                tab.webView.visibility = if (tabId == id) View.VISIBLE else View.GONE
+                if (tabId == id) {
+                    tab.webView.visibility = View.VISIBLE
+                } else {
+                    pauseTabMedia(tab.webView)
+                    tab.webView.visibility = View.GONE
+                }
             }
             tabs[id]?.let { tab ->
                 setBounds(tab.webView, x, y, w, h)
@@ -647,7 +633,10 @@ class RoostNativePlugin : Plugin() {
     @PluginMethod
     fun hideTabs(call: PluginCall) {
         activity.runOnUiThread {
-            for (tab in tabs.values) tab.webView.visibility = View.GONE
+            for (tab in tabs.values) {
+                pauseTabMedia(tab.webView)
+                tab.webView.visibility = View.GONE
+            }
         }
         val ret = JSObject(); ret.put("ok", true)
         call.resolve(ret)
@@ -658,7 +647,6 @@ class RoostNativePlugin : Plugin() {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
         activity.runOnUiThread {
             val tab = tabs.remove(id)
-            if (tabs.isEmpty()) stopMediaService()
             tab?.let {
                 (it.webView.parent as? ViewGroup)?.removeView(it.webView)
                 it.webView.stopLoading()
@@ -731,18 +719,25 @@ class RoostNativePlugin : Plugin() {
             (wCss * density).toInt().coerceAtLeast(1),
             (hCss * density).toInt().coerceAtLeast(1)
         )
-        params.leftMargin = (xCss * density).toInt()
-        // Les coordonnées JS sont relatives au WebView de l'interface, lui-même
-        // décalé sous la barre de statut : on compense pour aligner la vue
-        // native exactement sur la zone de contenu (sinon elle mord sur la
-        // barre d'outils).
-        val statusBarPx = try {
-            val resId = webView.resources.getIdentifier("status_bar_height", "dimen", "android")
-            if (resId > 0) webView.resources.getDimensionPixelSize(resId) else 0
+        // Les coordonnées JS sont relatives à la WebView de l'interface.
+        // On prend son vrai décalage dans la fenêtre (pas une estimation de
+        // barre de statut) pour que la vue native soit exactement alignée :
+        // ni espace vide en trop, ni recouvrement.
+        var bridgeLeftPx = 0
+        var bridgeTopPx = 0
+        try {
+            val decor = activity.window.decorView
+            val bLoc = IntArray(2)
+            bridge.webView.getLocationOnScreen(bLoc)
+            val dLoc = IntArray(2)
+            decor.getLocationOnScreen(dLoc)
+            bridgeLeftPx = bLoc[0] - dLoc[0]
+            bridgeTopPx = bLoc[1] - dLoc[1]
         } catch (e: Exception) {
-            0
+            // repli : aucun décalage
         }
-        params.topMargin = (yCss * density).toInt() + statusBarPx
+        params.leftMargin = bridgeLeftPx + (xCss * density).toInt()
+        params.topMargin = bridgeTopPx + (yCss * density).toInt()
         webView.layoutParams = params
     }
 
@@ -785,7 +780,6 @@ class RoostNativePlugin : Plugin() {
         o.put("kind", kind)
         o.put("detectedAt", now.toDouble())
         notifySafe("streamDetected", o)
-        startMediaService()
     }
 
     private fun tabClient(id: String): WebViewClient {
