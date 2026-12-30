@@ -299,13 +299,33 @@ async function main() {
     const viewHttps = await waitFor('vue HTTPS', httpsDeadline, () =>
       findView(httpsUrl, new Set())
     );
-    await assertViewContent(
-      'contenu HTTPS (example.com)',
-      viewHttps,
-      'Example Domain',
-      'Example Domain',
-      httpsDeadline
-    );
+    try {
+      await assertViewContent(
+        'contenu HTTPS (example.com)',
+        viewHttps,
+        'Example Domain',
+        'Example Domain',
+        httpsDeadline
+      );
+    } catch (httpsErr) {
+      // État réel de la page en échec (page d'erreur Chromium éventuelle).
+      const cdp2 = new Cdp(viewHttps.webSocketDebuggerUrl);
+      try {
+        await cdp2.connect();
+        await cdp2.send('Runtime.enable');
+        const state = await cdp2.evaluate(
+          'JSON.stringify({href: location.href, title: document.title, ' +
+            "text: (document.body?.innerText || '').slice(0, 400), " +
+            "html: document.documentElement.outerHTML.slice(0, 300)})"
+        );
+        annotate('error', `HTTPS page state: ${state}`);
+      } catch (e2) {
+        annotate('error', `HTTPS page state unreadable: ${e2.message}`);
+      } finally {
+        cdp2.close();
+      }
+      throw httpsErr;
+    }
     note('PASS 4/4 : page HTTPS réelle chargée (certificat accepté)');
 
     shell.close();
@@ -315,8 +335,12 @@ async function main() {
     console.error(`[smoke] SMOKE FAIL : ${e.message}`);
     writeResult(`FAIL: ${e.message}`);
     annotate('error', `SMOKE FAIL: ${e.message}`);
-    const tail = appLog.split('\n').filter((l) => l.trim()).slice(-18);
-    for (const line of tail) annotate('warning', `app: ${line}`);
+    const allLines = appLog.split('\n').filter((l) => l.trim());
+    const interesting = allLines
+      .filter((l) => /smokehttps|loadURL|échec|ERR_|chargement terminé/.test(l))
+      .slice(-25);
+    const toShow = interesting.length ? interesting : allLines.slice(-18);
+    for (const line of toShow) annotate('warning', `app: ${line}`);
     try {
       const targets = await listTargets();
       console.error(
