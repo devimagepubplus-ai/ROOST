@@ -72,6 +72,11 @@ jobs:
       - name: Compiler le core, l’interface web et le client desktop
         run: npm run build
 
+      - name: Vérifier 7-Zip après le build
+        shell: bash
+        run: |
+          echo "::warning::7ZA_POSTBUILD linux=$(test -f node_modules/7zip-bin/linux/x64/7za && echo OK || echo MANQUANT) win=$(test -f node_modules/7zip-bin/win/x64/7za.exe && echo OK || echo MANQUANT)"
+
       - name: Créer les installeurs (${{ matrix.target }})
         working-directory: apps/desktop
         shell: bash
@@ -79,6 +84,15 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           set -o pipefail
+          ZVER=$(node -p "require('./node_modules/7zip-bin/package.json').version" 2>/dev/null || echo 5.2.0)
+          if [ ! -f node_modules/7zip-bin/linux/x64/7za ] || [ ! -f node_modules/7zip-bin/win/x64/7za.exe ]; then
+            echo "7za manquant avant packaging : extraction directe"
+            rm -rf /tmp/z7fix && mkdir -p /tmp/z7fix
+            (cd /tmp/z7fix && npm pack "7zip-bin@$ZVER" >/dev/null 2>&1 && tar -xzf "7zip-bin-$ZVER.tgz")
+            cp -r /tmp/z7fix/package/. node_modules/7zip-bin/
+          fi
+          chmod +x node_modules/7zip-bin/linux/x64/7za node_modules/7zip-bin/linux/arm64/7za 2>/dev/null || true
+          echo "::warning::7ZA_PREPACK linux=$(test -f node_modules/7zip-bin/linux/x64/7za && echo OK || echo MANQUANT) win=$(test -f node_modules/7zip-bin/win/x64/7za.exe && echo OK || echo MANQUANT)"
           npm run ${{ matrix.script }} 2>&1 | tee /tmp/electron-builder.log
 
       - name: Extraire les erreurs de packaging
