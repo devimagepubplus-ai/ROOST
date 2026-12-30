@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 30/12/2026, après les releases `android-test-20` et `desktop-test-10`.
+État au 30/12/2026, après les releases `android-test-20` et `desktop-test-12`.
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-20`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-10`), builds CI GitHub Actions pour les trois |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-20`) ; Windows (NSIS), Linux (AppImage + .deb) et macOS (.dmg Apple Silicon) (`desktop-test-12`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -29,8 +29,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 ## Builds & publication
 
 - **Android / Android TV** : workflow `.github/workflows/build-android.yml`, APK debug publié à chaque push contenant `[release-android]`.
-- **Windows / Linux** : workflow `.github/workflows/build-desktop.yml`, installeurs publiés à chaque push contenant `[release-desktop]`.
-- **macOS** : configuration electron-builder prête (`dist:mac`, dmg) mais pas encore de build CI.
+- **Windows / Linux / macOS** : workflow `.github/workflows/build-desktop.yml` (matrice 3 OS), installeurs publiés à chaque push contenant `[release-desktop]`. Le .dmg macOS est un build Apple Silicon (arm64), non signé.
 - **Site** : projet Vercel `roost-browser`, sources dans `site/` (page statique ; liens à mettre à jour à chaque nouvelle release).
 
 ## Limites connues
