@@ -2405,3 +2405,17 @@ button.vpn-row:hover {
     padding: 16px 16px 8px;
   }
 }
+
+/* ---------- Zoom impossible : le geste de pincement est désactivé dans l'UI ---------- */
+html,
+body,
+#root,
+.player-wrap,
+.player-wrap video {
+  /* manipulation = défilement et tap autorisés, pincement/double-tap zoom interdits */
+  touch-action: manipulation;
+}
+
+body {
+  overscroll-behavior: none;
+}

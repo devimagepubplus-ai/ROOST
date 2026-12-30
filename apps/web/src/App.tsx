@@ -350,6 +350,15 @@ export default function App() {
   useEffect(() => saveJson('roost.bookmarks', bookmarks), [bookmarks]);
   useEffect(() => saveJson('roost.history', history), [history]);
 
+  /* ---------- Zoom impossible dans l'interface (lecteur intégré inclus) ---------- */
+  useEffect(() => {
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => document.removeEventListener('touchmove', onTouchMove);
+  }, []);
+
   /* ---------- Mode TV : classe CSS globale ---------- */
   useEffect(() => {
     document.body.classList.toggle('tv-mode', settings.tvMode);

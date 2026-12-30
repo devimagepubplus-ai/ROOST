@@ -472,20 +472,43 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    /** Pendant une lecture, un toucher sur la page réveille la barre de navigation. */
+    /**
+     * Pendant une lecture, un toucher sur la page réveille la barre de navigation.
+     * Le zoom est impossible : dès que le deuxième doigt se pose (pincement),
+     * tous les événements de ce geste sont consommés avant d'atteindre la page
+     * (ni le moteur WebView, ni le lecteur du site ne reçoivent le pincement).
+     * Les touchers à un doigt restent libres (tap, scroll, double-tap du lecteur).
+     */
     private fun installChromeTapListener(wv: WebView, id: String) {
         try {
+            var pinchBlocked = false
             wv.setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN) {
-                    val now = System.currentTimeMillis()
-                    val last = lastChromeTapByTab[id] ?: 0L
-                    if (now - last > 800) {
-                        lastChromeTapByTab[id] = now
-                        val o = JSObject(); o.put("id", id)
-                        notifySafe("chromeTap", o)
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        pinchBlocked = false
+                        val now = System.currentTimeMillis()
+                        val last = lastChromeTapByTab[id] ?: 0L
+                        if (now - last > 800) {
+                            lastChromeTapByTab[id] = now
+                            val o = JSObject(); o.put("id", id)
+                            notifySafe("chromeTap", o)
+                        }
+                        false
                     }
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        // Deuxième doigt : début de pincement, on bloque tout le geste.
+                        pinchBlocked = true
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> pinchBlocked
+                    MotionEvent.ACTION_POINTER_UP -> pinchBlocked
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val wasBlocked = pinchBlocked
+                        pinchBlocked = false
+                        wasBlocked
+                    }
+                    else -> pinchBlocked
                 }
-                false
             }
         } catch (e: Exception) {
             android.util.Log.w("RoostNative", "chrome tap listener failed", e)
