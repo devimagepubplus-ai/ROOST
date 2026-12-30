@@ -64,7 +64,9 @@ jobs:
             done
           done
           echo "--- contenu de 7zip-bin ---"
-          find node_modules/7zip-bin -maxdepth 3 -type f | head -40
+          find node_modules/7zip-bin -maxdepth 3 2>&1 | head -40 | while IFS= read -r line; do echo "::warning::$line"; done
+          ls -la node_modules/7zip-bin/win/x64 node_modules/7zip-bin/linux/x64 2>&1 | while IFS= read -r line; do echo "::warning::$line"; done
+          npm ls 7zip-bin 2>&1 | head -5 | while IFS= read -r line; do echo "::warning::$line"; done
 
       - name: Compiler le core, l’interface web et le client desktop
         run: npm run build
