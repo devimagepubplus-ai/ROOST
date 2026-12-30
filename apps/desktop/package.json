@@ -53,7 +53,8 @@
         "deb"
       ],
       "category": "Network",
-      "maintainer": "ROOST"
+      "maintainer": "ROOST",
+      "artifactName": "ROOST-Browser-${version}-${arch}.${ext}"
     },
     "mac": {
       "target": [
@@ -61,7 +62,10 @@
       ],
       "category": "public.app-category.entertainment"
     },
-    "electronVersion": "31.7.7"
+    "electronVersion": "31.7.7",
+    "directories": {
+      "output": "release"
+    }
   },
   "homepage": "https://github.com/devimagepubplus-ai/ROOST",
   "author": {
