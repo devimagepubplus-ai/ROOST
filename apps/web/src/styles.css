@@ -2532,3 +2532,47 @@ body {
     top: calc(var(--tabs-h) + var(--toolbar-h));
   }
 }
+
+/* ---------- Bannière de mise à jour (ligne dédiée dans la barre) ---------- */
+.toolbar {
+  flex-wrap: wrap;
+}
+.update-banner {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px 2px;
+  font-size: 13px;
+  color: var(--text);
+}
+.update-banner-icon {
+  color: var(--accent);
+  flex: none;
+}
+.update-banner-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-btn {
+  margin-left: auto;
+  flex: none;
+  background: linear-gradient(135deg, #ff3d5a, #ff7a59);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.update-later {
+  flex: none;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 6px 4px;
+}

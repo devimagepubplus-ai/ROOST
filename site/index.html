@@ -176,5 +176,55 @@ footer a:hover{color:var(--text)}
   }
 })();
 </script>
+
+<script>
+// Liens toujours à jour : on résout la dernière release au chargement
+// (repli automatique sur les liens intégrés si le réseau ne répond pas).
+(function () {
+  function setAsset(cardId, index, ext, rel) {
+    if (!rel || !rel.assets) return;
+    var found = null;
+    for (var i = 0; i < rel.assets.length; i++) {
+      if (rel.assets[i].name.toLowerCase().endsWith(ext)) { found = rel.assets[i]; break; }
+    }
+    if (!found) return;
+    var card = document.getElementById(cardId);
+    if (!card) return;
+    var links = card.querySelectorAll('.dl');
+    if (links[index]) links[index].href = found.browser_download_url;
+    return found.browser_download_url;
+  }
+  function apply(andr, desk) {
+    var apkUrl = setAsset('card-android', 0, '.apk', andr);
+    var exeUrl = setAsset('card-windows', 0, '.exe', desk);
+    var appUrl = setAsset('card-linux', 0, '.appimage', desk);
+    setAsset('card-linux', 1, '.deb', desk);
+    var dmgUrl = setAsset('card-mac', 0, '.dmg', desk);
+    var cta = document.getElementById('mainCta');
+    if (!cta) return;
+    var href = (cta.getAttribute('href') || '').toLowerCase();
+    if (href.endsWith('.apk') && apkUrl) cta.href = apkUrl;
+    else if (href.endsWith('.exe') && exeUrl) cta.href = exeUrl;
+    else if (href.endsWith('.appimage') && appUrl) cta.href = appUrl;
+    else if (href.endsWith('.dmg') && dmgUrl) cta.href = dmgUrl;
+  }
+  fetch('https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30', {
+    headers: { Accept: 'application/vnd.github+json' }
+  })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (list) {
+      if (!list) return;
+      var andr = null, desk = null;
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i].tag_name || '';
+        if (!andr && t.indexOf('android-test-') === 0) andr = list[i];
+        if (!desk && t.indexOf('desktop-test-') === 0) desk = list[i];
+        if (andr && desk) break;
+      }
+      apply(andr, desk);
+    })
+    .catch(function () { /* on garde les liens intégrés */ });
+})();
+</script>
 </body>
 </html>

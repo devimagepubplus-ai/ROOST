@@ -344,6 +344,26 @@ export default function App() {
   const [iframeNonces, setIframeNonces] = useState<Record<string, number>>({});
   const [vpnOpen, setVpnOpen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
+  const [updateInfo, setUpdateInfo] = useState<{ tag: string; url: string } | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('roost.updateDismissed');
+    } catch {
+      return null;
+    }
+  });
+
+  const handleUpdateDownload = () => {
+    if (!updateInfo) return;
+    const plugin = getNativePlugin();
+    if (plugin) {
+      void plugin
+        .downloadUrl({ url: updateInfo.url })
+        .catch(() => window.open(updateInfo.url, '_blank'));
+      return;
+    }
+    window.open(updateInfo.url, '_blank');
+  };
   const chromeTimerRef = useRef<number | null>(null);
   const overlayOpenRef = useRef(false);
   const chromeVisibleRef = useRef(true);
@@ -700,6 +720,75 @@ export default function App() {
     if (activeTab && !isInternal(activeTab.url)) void syncNativeView(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chromeVisible]);
+
+  /* ---------- Vérification discrète des mises à jour (1×/24 h) ---------- */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const now = Date.now();
+        let last = 0;
+        try {
+          last = Number(localStorage.getItem('roost.lastUpdateCheck') || 0);
+        } catch {
+          last = 0;
+        }
+        if (now - last < 24 * 3600 * 1000) return;
+        try {
+          localStorage.setItem('roost.lastUpdateCheck', String(now));
+        } catch {
+          // ignore
+        }
+        const android = isNativePlatform();
+        const electron = !!getElectronBridge();
+        if (!android && !electron) return;
+        const prefix = android ? 'android-test-' : 'desktop-test-';
+        const fallbackBuild = android ? 20 : 12;
+        const envBuild = Number((import.meta as any).env?.VITE_ROOST_BUILD);
+        const current = envBuild > 0 ? envBuild : fallbackBuild;
+        const res = await fetch(
+          'https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30',
+          { headers: { Accept: 'application/vnd.github+json' } }
+        );
+        if (!res.ok) return;
+        const releases = (await res.json()) as Array<{
+          tag_name?: string;
+          html_url?: string;
+          assets?: Array<{ name: string; browser_download_url: string }>;
+        }>;
+        const rel = releases.find(
+          (r) => typeof r.tag_name === 'string' && r.tag_name.startsWith(prefix)
+        );
+        if (!rel?.tag_name) return;
+        const latest = parseInt(rel.tag_name.slice(prefix.length), 10);
+        if (!latest || latest <= current) return;
+        let dismissed: string | null = null;
+        try {
+          dismissed = localStorage.getItem('roost.updateDismissed');
+        } catch {
+          dismissed = null;
+        }
+        if (dismissed === rel.tag_name) return;
+        const exts = android
+          ? ['.apk']
+          : /win/i.test(navigator.platform)
+            ? ['.exe']
+            : /mac/i.test(navigator.platform)
+              ? ['.dmg']
+              : ['.appimage', '.deb'];
+        const asset = (rel.assets || []).find((a) =>
+          exts.some((e) => a.name.toLowerCase().endsWith(e))
+        );
+        const url = asset?.browser_download_url || rel.html_url;
+        if (url && !cancelled) setUpdateInfo({ tag: rel.tag_name, url });
+      } catch {
+        // Réseau indisponible ou dépôt privé : on n'insiste pas.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   /* ---------- Restauration de la session précédente ---------- */
   useEffect(() => {
@@ -1188,6 +1277,32 @@ export default function App() {
 
       {/* Barre d'adresse */}
       <div className="toolbar">
+        {updateInfo && updateDismissed !== updateInfo.tag && (
+          <div className="update-banner" role="status">
+            <Download size={16} className="update-banner-icon" />
+            <span className="update-banner-text">
+              Nouvelle version de ROOST disponible ({updateInfo.tag})
+            </span>
+            <button type="button" className="update-btn" onClick={handleUpdateDownload}>
+              Mettre à jour
+            </button>
+            <button
+              type="button"
+              className="update-later"
+              onClick={() => {
+                setUpdateDismissed(updateInfo.tag);
+                try {
+                  localStorage.setItem('roost.updateDismissed', updateInfo.tag);
+                } catch {
+                  // ignore
+                }
+                setUpdateInfo(null);
+              }}
+            >
+              Plus tard
+            </button>
+          </div>
+        )}
         <button
           className="icon-btn tool-desktop"
           data-tv-focus

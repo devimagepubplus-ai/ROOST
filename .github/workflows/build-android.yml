@@ -72,6 +72,8 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Compiler le core et l’interface web
+        env:
+          VITE_ROOST_BUILD: ${{ github.run_number }}
         run: |
           npm run build:core
           npm run build:web

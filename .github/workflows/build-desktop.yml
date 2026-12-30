@@ -64,6 +64,8 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Compiler le core, l’interface web et le client desktop
+        env:
+          VITE_ROOST_BUILD: ${{ github.run_number }}
         run: npm run build
 
       - name: Préparer le node_modules local de production (évite le pruning de la racine par electron-builder)
