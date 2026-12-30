@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@roost/core": "*",
+    "electron-updater": "^6.8.11",
     "ws": "^8.18.0"
   },
   "devDependencies": {
@@ -66,6 +67,10 @@
     "electronVersion": "31.7.7",
     "directories": {
       "output": "release"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://github.com/devimagepubplus-ai/ROOST/releases/latest/download"
     }
   },
   "homepage": "https://github.com/devimagepubplus-ai/ROOST",

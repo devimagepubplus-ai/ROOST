@@ -4,9 +4,14 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Environment
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import android.view.View
 import android.view.MotionEvent
 import android.view.ViewGroup
@@ -725,6 +730,129 @@ class RoostNativePlugin : Plugin() {
         if (url.isNotBlank()) enqueueDownload(url, null)
         val ret = JSObject(); ret.put("ok", true)
         call.resolve(ret)
+    }
+
+    /**
+     * Mise à jour automatique : télécharge la nouvelle version de l'APK en
+     * arrière-plan, puis ouvre automatiquement l'installeur système dès le
+     * téléchargement terminé. Aucune demande dans l'app : Android impose
+     * seulement (une fois) l'autorisation « sources inconnues » et la
+     * confirmation finale de l'installeur système.
+     */
+    @PluginMethod
+    fun downloadAndInstall(call: PluginCall) {
+        val url = call.getString("url", "") ?: ""
+        if (url.isBlank()) {
+            val ret = JSObject(); ret.put("ok", false); ret.put("error", "url manquante")
+            call.resolve(ret)
+            return
+        }
+        activity.runOnUiThread {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    !activity.packageManager.canRequestPackageInstalls()
+                ) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.packageName)
+                    )
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    activity.startActivity(intent)
+                    diag("autoUpdate", "autorisation sources inconnues requise")
+                    val ret = JSObject()
+                    ret.put("ok", false)
+                    ret.put("error", "permission_installation_requise")
+                    call.resolve(ret)
+                    return@runOnUiThread
+                }
+                val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val req = DownloadManager.Request(Uri.parse(url))
+                req.setTitle("ROOST Browser — mise à jour")
+                req.setMimeType("application/vnd.android.package-archive")
+                req.setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "roost-update.apk"
+                )
+                req.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                )
+                val downloadId = dm.enqueue(req)
+                diag("autoUpdate", "téléchargement démarré id=$downloadId")
+                scheduleInstallPoll(downloadId)
+                val ret = JSObject()
+                ret.put("ok", true)
+                ret.put("downloadId", downloadId)
+                call.resolve(ret)
+            } catch (e: Exception) {
+                android.util.Log.e("RoostNative", "downloadAndInstall failed", e)
+                val ret = JSObject()
+                ret.put("ok", false)
+                ret.put("error", e.message ?: "erreur")
+                call.resolve(ret)
+            }
+        }
+    }
+
+    private fun scheduleInstallPoll(downloadId: Long) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val check = object : Runnable {
+            override fun run() {
+                try {
+                    val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    val query = DownloadManager.Query()
+                    query.setFilterById(downloadId)
+                    val cursor = dm.query(query)
+                    var status = -1
+                    if (cursor != null) {
+                        if (cursor.moveToFirst()) {
+                            status = cursor.getInt(
+                                cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                            )
+                        }
+                        cursor.close()
+                    }
+                    when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            launchApkInstaller()
+                            return
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            diag("autoUpdate", "téléchargement échoué")
+                            return
+                        }
+                    }
+                } catch (e: Exception) {
+                    diag("autoUpdate", "suivi téléchargement: ${e.message}")
+                    return
+                }
+                handler.postDelayed(this, 2000)
+            }
+        }
+        handler.postDelayed(check, 2000)
+    }
+
+    private fun launchApkInstaller() {
+        try {
+            val file = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "roost-update.apk"
+            )
+            val uri = FileProvider.getUriForFile(
+                activity,
+                activity.packageName + ".fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_VIEW)
+            intent.setDataAndType(uri, "application/vnd.android.package-archive")
+            intent.addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+            )
+            activity.startActivity(intent)
+            diag("autoUpdate", "installeur système ouvert automatiquement")
+        } catch (e: Exception) {
+            android.util.Log.e("RoostNative", "launchApkInstaller failed", e)
+            diag("autoUpdate", "installeur: ${e.message}")
+        }
     }
 
     private fun setBounds(webView: WebView, xCss: Float, yCss: Float, wCss: Float, hCss: Float) {

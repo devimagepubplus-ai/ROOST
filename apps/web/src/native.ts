@@ -68,6 +68,8 @@ interface RoostNativePlugin {
   tabReload(options: { id: string }): Promise<{ ok: boolean }>;
   tabStop(options: { id: string }): Promise<{ ok: boolean }>;
   downloadUrl(options: { url: string }): Promise<{ ok: boolean }>;
+  /** Mise à jour automatique : télécharge l'APK puis ouvre l'installeur système. */
+  downloadAndInstall(options: { url: string }): Promise<{ ok: boolean; error?: string }>;
   getDiagnosticLog(): Promise<{ log: string }>;
   addListener(
     eventName: 'tabUpdated',

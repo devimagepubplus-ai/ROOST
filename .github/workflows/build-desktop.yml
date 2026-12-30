@@ -103,7 +103,14 @@ jobs:
           cp -r packages/core apps/desktop/node_modules/@roost/core
           rm -rf apps/desktop/node_modules/@roost/core/node_modules
           cp -r node_modules/ws apps/desktop/node_modules/ws
-          ls apps/desktop/node_modules/@roost/core/dist/cjs/index.js apps/desktop/node_modules/ws/package.json
+          for d in electron-updater builder-util-runtime debug ms sax fs-extra graceful-fs jsonfile universalify js-yaml lazy-val lodash.escaperegexp lodash.isequal semver tiny-typed-emitter; do
+            cp -r node_modules/$d apps/desktop/node_modules/$d
+          done
+          ls apps/desktop/node_modules/@roost/core/dist/cjs/index.js apps/desktop/node_modules/ws/package.json apps/desktop/node_modules/electron-updater/package.json
+
+      - name: Versionner l’app avec le numéro de build (mises à jour automatiques)
+        shell: bash
+        run: cd apps/desktop && npm pkg set version=1.0.${{ github.run_number }}
 
       - name: Créer les installeurs (${{ matrix.target }})
         working-directory: apps/desktop
@@ -132,7 +139,7 @@ jobs:
           echo "Binaire packagé testé : $BIN_REL"
           ls -la squashfs-root | head -20
           cd "$GITHUB_WORKSPACE"
-          ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs
+          ROOST_DISABLE_AUTOUPDATE=1 ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs
 
       - name: Publier le résultat du test fumée (packagé)
         if: ${{ matrix.target == 'linux' }}
@@ -202,10 +209,11 @@ jobs:
               (Debian / Ubuntu).
             - macOS : fichier .dmg (non signé : au premier lancement, clic
               droit sur l’app → « Ouvrir » pour passer le Gatekeeper).
-          prerelease: true
           fail_on_unmatched_files: false
           files: |
             desktop-dist/*.exe
             desktop-dist/*.AppImage
             desktop-dist/*.deb
             desktop-dist/*.dmg
+            desktop-dist/*.yml
+            desktop-dist/*.blockmap

@@ -7,6 +7,7 @@ import {
   session,
   type Session
 } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -718,6 +719,48 @@ async function applyWireGuardDesktop(): Promise<void> {
   await proxyBoth({ mode: 'direct' });
 }
 
+/**
+ * Mises à jour automatiques (aucune demande à l'utilisateur) : à chaque
+ * lancement, l'app compare sa version à la dernière publiée ; si une version
+ * plus récente existe, elle se télécharge puis s'installe toute seule
+ * (redémarrage automatique après le téléchargement).
+ * Désactivable avec ROOST_DISABLE_AUTOUPDATE=1 (tests fumée en CI).
+ */
+function initAutoUpdate(): void {
+  if (!app.isPackaged) return;
+  if (process.env.ROOST_DISABLE_AUTOUPDATE) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () =>
+    logRoost('vérification de mise à jour…')
+  );
+  autoUpdater.on('update-available', (info) =>
+    logRoost(`mise à jour ${info.version} disponible — téléchargement automatique`)
+  );
+  autoUpdater.on('update-not-available', (info) =>
+    logRoost(`application à jour (${info.version})`)
+  );
+  autoUpdater.on('update-downloaded', (info) => {
+    logRoost(
+      `mise à jour ${info.version} téléchargée — installation automatique dans 10 s`
+    );
+    setTimeout(() => {
+      try {
+        autoUpdater.quitAndInstall();
+      } catch {
+        /* ignore */
+      }
+    }, 10000);
+  });
+  autoUpdater.on('error', (err) =>
+    console.error(`[roost] mise à jour automatique : ${err.message}`)
+  );
+  autoUpdater.checkForUpdates().catch(() => undefined);
+  setInterval(() => {
+    autoUpdater.checkForUpdates().catch(() => undefined);
+  }, 6 * 3600 * 1000);
+}
+
 function applyKeepAwake(): void {
   if (settings.keepAwake) {
     if (keepAwakeBlockerId === null) {
@@ -1067,6 +1110,7 @@ app.whenReady().then(async () => {
   createWindow();
   applyKeepAwake();
   await applyProxy();
+  initAutoUpdate();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

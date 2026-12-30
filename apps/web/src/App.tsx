@@ -347,27 +347,7 @@ export default function App() {
   const [chromeVisible, setChromeVisible] = useState(true);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const nativeFullscreenRef = useRef(false);
-  const [updateInfo, setUpdateInfo] = useState<{ tag: string; url: string } | null>(null);
-  const [updateDismissed, setUpdateDismissed] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('roost.updateDismissed');
-    } catch {
-      return null;
-    }
-  });
 
-  const handleUpdateDownload = () => {
-    if (!updateInfo) return;
-    const plugin = getNativePlugin();
-    if (plugin) {
-      void plugin
-        .downloadUrl({ url: updateInfo.url })
-        .catch(() => window.open(updateInfo.url, '_blank'));
-      return;
-    }
-    window.open(updateInfo.url, '_blank');
-  };
-  const chromeTimerRef = useRef<number | null>(null);
   const overlayOpenRef = useRef(false);
   const chromeVisibleRef = useRef(true);
   const restoredRef = useRef(false);
@@ -393,22 +373,14 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Barre de navigation éclipse pendant la lecture (façon VYPN) : elle
-  // réapparaît au toucher de la page, puis se masque si rien n'est fait.
-  const pokeChrome = useCallback((ms = 3000) => {
-    setChromeVisible(true);
-    if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
-    chromeTimerRef.current = window.setTimeout(() => {
-      if (chromeEligibleRef.current) setChromeVisible(false);
-    }, ms);
-  }, []);
-
-  const hideChromeSoon = useCallback((ms = 2500) => {
-    if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
-    chromeTimerRef.current = window.setTimeout(() => {
-      if (chromeEligibleRef.current) setChromeVisible(false);
-    }, ms);
-  }, []);
+  // Barre de navigation — règle stricte :
+  // - pendant un contenu vidéo (lecteur intégré, flux détecté sur la page,
+  //   ou plein écran natif) : elle est TOTALEMENT absente (display:none,
+  //   aucun espace réservé) et ne réapparaît JAMAIS tant que l'utilisateur
+  //   reste sur ce contenu — toucher l'écran ou bouger la souris n'y change
+  //   rien ;
+  // - partout ailleurs : elle est toujours affichée, en permanence
+  //   (aucun masquage automatique après inactivité).
 
   /* ---------- Persistance locale ---------- */
   useEffect(() => saveJson('roost.settings', settings), [settings]);
@@ -450,31 +422,13 @@ export default function App() {
       isPlayerUrl(activeTab.url) ||
       streams.some((s) => s.pageUrl === activeTab.url));
 
+  const chromeForcedByUi = !!panel || vpnOpen || addressEditing;
   useEffect(() => {
     chromeEligibleRef.current = chromeEligible;
-    if (!chromeEligible) {
-      if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
-      setChromeVisible(true);
-    } else {
-      hideChromeSoon(2500);
-    }
-  }, [chromeEligible, activeTab?.id, hideChromeSoon]);
+    setChromeVisible(!chromeEligible || chromeForcedByUi);
+  }, [chromeEligible, chromeForcedByUi]);
 
-  // En plein écran vidéo (fenêtre ou vue native), bouger la souris affiche
-  // brièvement les contrôles, puis la barre se reclipse sans laisser de trace.
-  useEffect(() => {
-    if (!nativeFullscreen) return;
-    const onMove = () => pokeChrome(2500);
-    window.addEventListener('mousemove', onMove);
-    return () => window.removeEventListener('mousemove', onMove);
-  }, [nativeFullscreen, pokeChrome]);
 
-  useEffect(() => {
-    if (panel || vpnOpen || addressEditing) {
-      if (chromeTimerRef.current) window.clearTimeout(chromeTimerRef.current);
-      setChromeVisible(true);
-    }
-  }, [panel, vpnOpen, addressEditing]);
 
   /* ---------- Synchronisation avec le moteur natif ---------- */
   useEffect(() => {
@@ -596,7 +550,8 @@ export default function App() {
 
     const handleTunnel = (s: TunnelStatus) => setTunnelStatus(s);
     const handleChromeTap = () => {
-      if (chromeEligibleRef.current) pokeChrome(3000);
+      // Sans effet, volontairement : pendant une vidéo, la barre ne doit
+      // jamais réapparaître au toucher de l'écran.
     };
     const handleFullscreenEnter = () => {
       nativeFullscreenRef.current = true;
@@ -606,7 +561,8 @@ export default function App() {
     const handleFullscreenExit = () => {
       nativeFullscreenRef.current = false;
       setNativeFullscreen(false);
-      pokeChrome(3000);
+      // La visibilité est recalculée par l'effet d'éligibilité : si l'on est
+      // toujours sur un contenu vidéo, la barre reste absente.
     };
 
     if (electronRef.current) {
@@ -752,11 +708,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chromeVisible]);
 
-  /* ---------- Vérification discrète des mises à jour (1×/24 h) ---------- */
+  /* ---------- Mise à jour automatique (aucune demande à l'utilisateur) ----------
+     À chaque lancement (contrôle au plus 1×/h) : si une version plus récente
+     existe, la mise à jour se fait toute seule.
+     - Desktop (Electron) : gérée dans le processus principal
+       (electron-updater : téléchargement puis installation automatiques).
+     - Android : téléchargement automatique de l'APK puis ouverture
+       automatique de l'installeur système (côté Kotlin). */
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        if (!isNativePlatform()) return; // Desktop : processus principal.
         const now = Date.now();
         let last = 0;
         try {
@@ -764,56 +727,46 @@ export default function App() {
         } catch {
           last = 0;
         }
-        if (now - last < 24 * 3600 * 1000) return;
+        if (now - last < 3600 * 1000) return;
         try {
           localStorage.setItem('roost.lastUpdateCheck', String(now));
         } catch {
           // ignore
         }
-        const android = isNativePlatform();
-        const electron = !!getElectronBridge();
-        if (!android && !electron) return;
-        const prefix = android ? 'android-test-' : 'desktop-test-';
-        const fallbackBuild = android ? 20 : 12;
         const envBuild = Number((import.meta as any).env?.VITE_ROOST_BUILD);
-        const current = envBuild > 0 ? envBuild : fallbackBuild;
+        const current = envBuild > 0 ? envBuild : 20;
         const res = await fetch(
           'https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30',
           { headers: { Accept: 'application/vnd.github+json' } }
         );
-        if (!res.ok) return;
+        if (!res.ok || cancelled) return;
         const releases = (await res.json()) as Array<{
           tag_name?: string;
-          html_url?: string;
           assets?: Array<{ name: string; browser_download_url: string }>;
         }>;
-        const rel = releases.find(
-          (r) => typeof r.tag_name === 'string' && r.tag_name.startsWith(prefix)
-        );
+        const rel = releases.find((r) => r.tag_name?.startsWith('android-test-'));
         if (!rel?.tag_name) return;
-        const latest = parseInt(rel.tag_name.slice(prefix.length), 10);
+        const latest = parseInt(rel.tag_name.slice('android-test-'.length), 10);
         if (!latest || latest <= current) return;
-        let dismissed: string | null = null;
+        // Un seul essai automatique par version : pas de boucle si
+        // l'utilisateur refuse l'installeur système Android.
         try {
-          dismissed = localStorage.getItem('roost.updateDismissed');
+          if (localStorage.getItem('roost.autoUpdateAttempted') === rel.tag_name) return;
+          localStorage.setItem('roost.autoUpdateAttempted', rel.tag_name);
         } catch {
-          dismissed = null;
+          // ignore
         }
-        if (dismissed === rel.tag_name) return;
-        const exts = android
-          ? ['.apk']
-          : /win/i.test(navigator.platform)
-            ? ['.exe']
-            : /mac/i.test(navigator.platform)
-              ? ['.dmg']
-              : ['.appimage', '.deb'];
         const asset = (rel.assets || []).find((a) =>
-          exts.some((e) => a.name.toLowerCase().endsWith(e))
+          a.name.toLowerCase().endsWith('.apk')
         );
-        const url = asset?.browser_download_url || rel.html_url;
-        if (url && !cancelled) setUpdateInfo({ tag: rel.tag_name, url });
+        if (asset && !cancelled) {
+          jlog(`mise à jour auto -> ${rel.tag_name}`);
+          await getNativePlugin()
+            ?.downloadAndInstall({ url: asset.browser_download_url })
+            .catch(() => undefined);
+        }
       } catch {
-        // Réseau indisponible ou dépôt privé : on n'insiste pas.
+        // Réseau indisponible : on réessaiera au prochain lancement.
       }
     })();
     return () => {
@@ -1329,32 +1282,6 @@ export default function App() {
 
       {/* Barre d'adresse */}
       <div className="toolbar">
-        {updateInfo && updateDismissed !== updateInfo.tag && (
-          <div className="update-banner" role="status">
-            <Download size={16} className="update-banner-icon" />
-            <span className="update-banner-text">
-              Nouvelle version de ROOST disponible ({updateInfo.tag})
-            </span>
-            <button type="button" className="update-btn" onClick={handleUpdateDownload}>
-              Mettre à jour
-            </button>
-            <button
-              type="button"
-              className="update-later"
-              onClick={() => {
-                setUpdateDismissed(updateInfo.tag);
-                try {
-                  localStorage.setItem('roost.updateDismissed', updateInfo.tag);
-                } catch {
-                  // ignore
-                }
-                setUpdateInfo(null);
-              }}
-            >
-              Plus tard
-            </button>
-          </div>
-        )}
         <button
           className="icon-btn tool-desktop"
           data-tv-focus
@@ -1496,13 +1423,7 @@ export default function App() {
       )}
 
       {/* Contenu */}
-      <div
-        className="content-area"
-        ref={contentRef}
-        onPointerDown={() => {
-          if (chromeEligibleRef.current) pokeChrome(3000);
-        }}
-      >
+      <div className="content-area" ref={contentRef}>
         {renderContent()}
       </div>
 
