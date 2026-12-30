@@ -1,0 +1,17 @@
+node_modules/
+dist/
+out/
+release/
+build/
+*.log
+.DS_Store
+.env
+*.tsbuildinfo
+apps/mobile/android/app/src/main/assets/public/
+apps/mobile/android/app/src/main/assets/capacitor.config.json
+apps/mobile/android/app/src/main/assets/capacitor.plugins.json
+apps/mobile/android/capacitor-cordova-android-plugins/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+apps/mobile/android/app/build/
+apps/mobile/android/.idea/

@@ -1,0 +1,54 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  BrowserSettings,
+  DetectedStream,
+  DownloadItem,
+  RoostTab,
+  TunnelStatus
+} from '@roost/core';
+
+interface ViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
+  const listener = (_event: Electron.IpcRendererEvent, payload: T) => cb(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+contextBridge.exposeInMainWorld('roost', {
+  platform: 'electron' as const,
+
+  getSettings: (): Promise<BrowserSettings> => ipcRenderer.invoke('roost:get-settings'),
+  setSettings: (settings: BrowserSettings): Promise<BrowserSettings> =>
+    ipcRenderer.invoke('roost:set-settings', settings),
+
+  createTab: (id: string, url: string): Promise<void> =>
+    ipcRenderer.invoke('roost:create-tab', id, url),
+  activateTab: (id: string, url: string, bounds: ViewBounds): Promise<void> =>
+    ipcRenderer.invoke('roost:activate-tab', id, url, bounds),
+  setBounds: (id: string, bounds: ViewBounds): Promise<void> =>
+    ipcRenderer.invoke('roost:set-bounds', id, bounds),
+  closeTab: (id: string): Promise<void> => ipcRenderer.invoke('roost:close-tab', id),
+  navigate: (id: string, url: string): Promise<void> =>
+    ipcRenderer.invoke('roost:navigate', id, url),
+  goBack: (id: string): Promise<void> => ipcRenderer.invoke('roost:go-back', id),
+  goForward: (id: string): Promise<void> => ipcRenderer.invoke('roost:go-forward', id),
+  reload: (id: string): Promise<void> => ipcRenderer.invoke('roost:reload', id),
+  stop: (id: string): Promise<void> => ipcRenderer.invoke('roost:stop', id),
+  download: (url: string): Promise<void> => ipcRenderer.invoke('roost:download', url),
+
+  onTabUpdated: (cb: (tab: RoostTab) => void) => subscribe('roost://tab-updated', cb),
+  onStreamDetected: (cb: (s: DetectedStream) => void) =>
+    subscribe('roost://stream-detected', cb),
+  onDownloadUpdated: (cb: (d: DownloadItem) => void) =>
+    subscribe('roost://download-updated', cb),
+  onTunnelStatus: (cb: (s: TunnelStatus) => void) =>
+    subscribe('roost://tunnel-status', cb),
+  onOpenTabRequest: (cb: (url: string) => void) =>
+    subscribe('roost://open-tab-request', cb)
+});

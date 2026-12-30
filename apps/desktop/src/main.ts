@@ -1,0 +1,991 @@
+import {
+  app,
+  BrowserView,
+  BrowserWindow,
+  ipcMain,
+  powerSaveBlocker,
+  session
+} from 'electron';
+import { execFile } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as http from 'node:http';
+import * as net from 'node:net';
+import * as path from 'node:path';
+import WebSocket from 'ws';
+import {
+  DEFAULT_SETTINGS,
+  detectMediaKind,
+  uid,
+  type BrowserSettings,
+  type DetectedStream,
+  type DownloadItem,
+  type RoostTab,
+  type TunnelStatus
+} from '@roost/core';
+
+interface ViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const AD_HOST_PATTERNS = [
+  'doubleclick.net',
+  'googlesyndication.com',
+  'googleadservices.com',
+  'googletagmanager.com',
+  'amazon-adsystem.com',
+  'adnxs.com',
+  'adsrvr.org',
+  'pubmatic.com',
+  'rubiconproject.com',
+  'taboola.com',
+  'outbrain.com',
+  'criteo.com',
+  'scorecardresearch.com',
+  'analytics.google.com',
+  'graph.facebook.com/tr'
+];
+
+let mainWindow: BrowserWindow | null = null;
+let settings: BrowserSettings = loadSettings();
+let settingsPath = '';
+
+const views = new Map<string, BrowserView>();
+const favicons = new Map<string, string>();
+let activeViewId: string | null = null;
+let lastBounds: ViewBounds = { x: 0, y: 0, width: 0, height: 0 };
+let keepAwakeBlockerId: number | null = null;
+let currentTunnelStatus: TunnelStatus = {
+  connected: false,
+  mode: settings.tunnel.mode,
+  detail: 'Tunnel désactivé'
+};
+let sessionConfigured = false;
+let relayProxy: RelayLocalProxy | null = null;
+
+function loadSettings(): BrowserSettings {
+  try {
+    const p = path.join(app.getPath('userData'), 'roost-settings.json');
+    if (fs.existsSync(p)) {
+      const raw = JSON.parse(fs.readFileSync(p, 'utf8')) as Partial<BrowserSettings>;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...raw,
+        tunnel: { ...DEFAULT_SETTINGS.tunnel, ...(raw.tunnel ?? {}) }
+      };
+    }
+  } catch {
+    /* valeurs par défaut */
+  }
+  return { ...DEFAULT_SETTINGS, tunnel: { ...DEFAULT_SETTINGS.tunnel } };
+}
+
+function saveSettings(): void {
+  try {
+    if (settingsPath) {
+      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function send(channel: string, payload: unknown): void {
+  if (mainWindow && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function updateTunnelStatus(status: TunnelStatus): void {
+  currentTunnelStatus = status;
+  send('roost://tunnel-status', status);
+}
+
+/* ===================== Proxy local vers le relais ROOST ===================== */
+
+interface PendingHttp {
+  res: http.ServerResponse;
+  timer: NodeJS.Timeout;
+}
+
+interface RelayTunnel {
+  socket: net.Socket;
+  ready: boolean;
+  queue: Buffer[];
+}
+
+class RelayLocalProxy {
+  private ws: WebSocket | null = null;
+  private server: http.Server | null = null;
+  private pending = new Map<string, PendingHttp>();
+  private tunnels = new Map<string, RelayTunnel>();
+  private stopped = false;
+  private backoffMs = 1000;
+  port = 0;
+
+  constructor(
+    private readonly relayUrl: string,
+    private readonly token: string | undefined,
+    private readonly notify: (connected: boolean, detail: string) => void
+  ) {}
+
+  async start(): Promise<number> {
+    this.server = http.createServer((req, res) => this.handleHttp(req, res));
+    this.server.on('connect', (req, clientSocket, head) =>
+      this.handleConnect(req, clientSocket as net.Socket, head)
+    );
+    await new Promise<void>((resolve, reject) => {
+      this.server!.listen(0, '127.0.0.1', () => resolve());
+      this.server!.on('error', reject);
+    });
+    const addr = this.server.address();
+    this.port = typeof addr === 'object' && addr ? addr.port : 0;
+    this.connectWs();
+    return this.port;
+  }
+
+  stop(): void {
+    this.stopped = true;
+    try {
+      this.ws?.close();
+    } catch {
+      /* ignore */
+    }
+    this.ws = null;
+    for (const p of this.pending.values()) {
+      clearTimeout(p.timer);
+      try {
+        p.res.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.pending.clear();
+    for (const t of this.tunnels.values()) {
+      try {
+        t.socket.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.tunnels.clear();
+    try {
+      this.server?.close();
+    } catch {
+      /* ignore */
+    }
+    this.server = null;
+  }
+
+  private connectWs(): void {
+    if (this.stopped) return;
+    try {
+      this.ws = new WebSocket(this.relayUrl);
+    } catch (err) {
+      this.notify(false, `Relais injoignable : ${(err as Error).message}`);
+      this.scheduleReconnect();
+      return;
+    }
+    this.ws.on('open', () => {
+      this.sendJson({ type: 'connect', token: this.token, version: 1 });
+    });
+    this.ws.on('message', (data) => this.handleRelayMessage(data.toString()));
+    this.ws.on('close', () => {
+      if (!this.stopped) {
+        this.notify(false, 'Relais déconnecté — reconnexion…');
+        this.scheduleReconnect();
+      }
+    });
+    this.ws.on('error', (err) => {
+      this.notify(false, `Relais : ${err.message}`);
+    });
+  }
+
+  private scheduleReconnect(): void {
+    if (this.stopped) return;
+    const delay = this.backoffMs;
+    this.backoffMs = Math.min(30000, this.backoffMs * 2);
+    setTimeout(() => this.connectWs(), delay);
+  }
+
+  private sendJson(obj: unknown): boolean {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(obj));
+      return true;
+    }
+    return false;
+  }
+
+  private handleRelayMessage(raw: string): void {
+    let msg: {
+      type: string;
+      id?: string;
+      status?: number;
+      headers?: Record<string, string>;
+      body?: string;
+      data?: string;
+      error?: string;
+    };
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    switch (msg.type) {
+      case 'connected':
+        this.backoffMs = 1000;
+        this.notify(true, 'Relais ROOST connecté');
+        break;
+      case 'pong':
+        break;
+      case 'http-response': {
+        const id = msg.id;
+        if (!id) break;
+        const pending = this.pending.get(id);
+        if (!pending) break;
+        this.pending.delete(id);
+        clearTimeout(pending.timer);
+        if (msg.error) {
+          pending.res.writeHead(502, { 'content-type': 'text/plain' });
+          pending.res.end(`ROOST Relay error: ${msg.error}`);
+          break;
+        }
+        const headers: http.OutgoingHttpHeaders = {};
+        for (const [k, v] of Object.entries(msg.headers ?? {})) {
+          const lk = k.toLowerCase();
+          if (['transfer-encoding', 'connection'].includes(lk)) continue;
+          headers[k] = v;
+        }
+        pending.res.writeHead(msg.status ?? 502, headers);
+        pending.res.end(msg.body ? Buffer.from(msg.body, 'base64') : undefined);
+        break;
+      }
+      case 'tunnel-ready': {
+        const t = msg.id ? this.tunnels.get(msg.id) : undefined;
+        if (t) {
+          t.ready = true;
+          for (const chunk of t.queue) {
+            this.sendJson({
+              type: 'tunnel-data',
+              id: msg.id,
+              data: chunk.toString('base64'),
+              encoding: 'base64'
+            });
+          }
+          t.queue = [];
+        }
+        break;
+      }
+      case 'tunnel-data': {
+        const t = msg.id ? this.tunnels.get(msg.id) : undefined;
+        if (t && msg.data && !t.socket.destroyed) {
+          t.socket.write(Buffer.from(msg.data, 'base64'));
+        }
+        break;
+      }
+      case 'tunnel-close': {
+        const t = msg.id ? this.tunnels.get(msg.id) : undefined;
+        if (t) {
+          this.tunnels.delete(msg.id!);
+          try {
+            t.socket.destroy();
+          } catch {
+            /* ignore */
+          }
+        }
+        break;
+      }
+      case 'tunnel-error':
+        if (msg.id) {
+          const t = this.tunnels.get(msg.id);
+          if (t) {
+            this.tunnels.delete(msg.id);
+            try {
+              t.socket.destroy();
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      let target = req.url ?? '/';
+      if (!/^https?:\/\//i.test(target)) {
+        const host = req.headers.host ?? 'localhost';
+        target = `http://${host}${target}`;
+      }
+      const id = uid('relay-http');
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) {
+          if (!res.headersSent) res.writeHead(504, { 'content-type': 'text/plain' });
+          res.end('ROOST Relay timeout');
+        }
+      }, 120000);
+      this.pending.set(id, { res, timer });
+
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (v === undefined) continue;
+        const lk = k.toLowerCase();
+        if (lk === 'proxy-connection' || lk === 'connection') continue;
+        headers[k] = Array.isArray(v) ? v.join(', ') : v;
+      }
+      const body = Buffer.concat(chunks);
+      const sent = this.sendJson({
+        type: 'http-request',
+        id,
+        method: req.method ?? 'GET',
+        url: target,
+        headers,
+        body: body.length ? body.toString('base64') : undefined,
+        bodyEncoding: body.length ? 'base64' : undefined
+      });
+      if (!sent) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        res.writeHead(502, { 'content-type': 'text/plain' });
+        res.end('ROOST Relay non connecté');
+      }
+    });
+    req.on('error', () => {
+      try {
+        res.destroy();
+      } catch {
+        /* ignore */
+      }
+    });
+  }
+
+  private handleConnect(
+    req: http.IncomingMessage,
+    clientSocket: net.Socket,
+    head: Buffer
+  ): void {
+    clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    const authority = req.url ?? '';
+    let host = authority;
+    let port = 443;
+    if (authority.startsWith('[')) {
+      const end = authority.indexOf(']');
+      host = authority.slice(1, end);
+      if (authority[end + 1] === ':') port = Number(authority.slice(end + 2)) || 443;
+    } else {
+      const idx = authority.lastIndexOf(':');
+      if (idx > 0) {
+        host = authority.slice(0, idx);
+        port = Number(authority.slice(idx + 1)) || 443;
+      }
+    }
+    const id = uid('relay-tunnel');
+    const tunnel: RelayTunnel = {
+      socket: clientSocket,
+      ready: false,
+      queue: head && head.length ? [head] : []
+    };
+    this.tunnels.set(id, tunnel);
+
+    this.sendJson({ type: 'tunnel-open', id, host, port });
+
+    clientSocket.on('data', (chunk: Buffer) => {
+      if (tunnel.ready) {
+        this.sendJson({
+          type: 'tunnel-data',
+          id,
+          data: chunk.toString('base64'),
+          encoding: 'base64'
+        });
+      } else {
+        tunnel.queue.push(chunk);
+      }
+    });
+    const cleanup = () => {
+      this.tunnels.delete(id);
+      this.sendJson({ type: 'tunnel-close', id });
+    };
+    clientSocket.on('close', cleanup);
+    clientSocket.on('error', cleanup);
+  }
+}
+
+/* ===================== Configuration de session ===================== */
+
+function configureSession(): void {
+  const ses = session.defaultSession;
+
+  if (sessionConfigured) return;
+  sessionConfigured = true;
+
+  ses.setCertificateVerifyProc((_request, callback) => {
+    if (settings.ignoreCertificateErrors) callback(0);
+    else callback(-2);
+  });
+
+  ses.webRequest.onHeadersReceived((details, callback) => {
+    const headers = details.responseHeaders ?? {};
+    const lower: Record<string, string> = {};
+    for (const k of Object.keys(headers)) lower[k.toLowerCase()] = k;
+
+    if (settings.stripCsp) {
+      for (const name of [
+        'content-security-policy',
+        'content-security-policy-report-only',
+        'x-frame-options',
+        'frame-options'
+      ]) {
+        const real = lower[name];
+        if (real) delete headers[real];
+      }
+    }
+    if (settings.injectCors) {
+      const set = (name: string, value: string) => {
+        const existing = lower[name];
+        if (existing) delete headers[existing];
+        headers[name] = [value];
+      };
+      set('access-control-allow-origin', '*');
+      set('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD');
+      set(
+        'access-control-allow-headers',
+        'Origin, X-Requested-With, Content-Type, Accept, Authorization, Range'
+      );
+      set('access-control-expose-headers', 'Content-Length, Content-Range, Accept-Ranges');
+      set('access-control-allow-private-network', 'true');
+    }
+    callback({ responseHeaders: headers });
+  });
+
+  const seenStreams = new Map<string, number>();
+  ses.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
+    const url = details.url;
+    if (settings.blockAds && AD_HOST_PATTERNS.some((p) => url.includes(p))) {
+      callback({ cancel: true });
+      return;
+    }
+    const kind = detectMediaKind(url);
+    if (kind && (url.startsWith('http://') || url.startsWith('https://'))) {
+      const now = Date.now();
+      const last = seenStreams.get(url) ?? 0;
+      if (now - last > 5000) {
+        seenStreams.set(url, now);
+        const stream: DetectedStream = {
+          id: uid('stream'),
+          url,
+          pageUrl: 'frame' in details ? String(details.frame ?? '') : '',
+          kind,
+          detectedAt: now
+        };
+        send('roost://stream-detected', stream);
+      }
+    }
+    callback({});
+  });
+
+  ses.on('will-download', (_event, item) => {
+    const filename = item.getFilename() || 'fichier';
+    const downloadsDir = app.getPath('downloads');
+    let savePath = path.join(downloadsDir, filename);
+    let counter = 1;
+    while (fs.existsSync(savePath)) {
+      const ext = path.extname(filename);
+      const base = filename.slice(0, filename.length - ext.length);
+      savePath = path.join(downloadsDir, `${base} (${counter})${ext}`);
+      counter += 1;
+    }
+    item.setSavePath(savePath);
+    const id = uid('dl');
+    const baseItem: DownloadItem = {
+      id,
+      filename,
+      url: item.getURL(),
+      path: savePath,
+      state: 'progressing',
+      received: 0,
+      total: item.getTotalBytes(),
+      startedAt: Date.now()
+    };
+    send('roost://download-updated', baseItem);
+    item.on('updated', (_e, state) => {
+      send('roost://download-updated', {
+        ...baseItem,
+        state: state === 'interrupted' ? 'interrupted' : 'progressing',
+        received: item.getReceivedBytes(),
+        total: item.getTotalBytes(),
+        path: item.getSavePath()
+      } satisfies DownloadItem);
+    });
+    item.once('done', (_e, state) => {
+      send('roost://download-updated', {
+        ...baseItem,
+        state:
+          state === 'completed'
+            ? 'completed'
+            : state === 'cancelled'
+              ? 'cancelled'
+              : 'interrupted',
+        received: item.getReceivedBytes(),
+        total: item.getTotalBytes(),
+        path: item.getSavePath()
+      } satisfies DownloadItem);
+    });
+  });
+}
+
+async function applyProxy(): Promise<void> {
+  const ses = session.defaultSession;
+  const t = settings.tunnel;
+
+  if (relayProxy) {
+    relayProxy.stop();
+    relayProxy = null;
+  }
+
+  if (t.mode === 'off') {
+    await ses.setProxy({ mode: 'direct' });
+    updateTunnelStatus({ connected: false, mode: 'off', detail: 'Tunnel désactivé' });
+    return;
+  }
+
+  if (t.mode === 'http' || t.mode === 'socks5') {
+    if (!t.host || !t.port) {
+      updateTunnelStatus({
+        connected: false,
+        mode: t.mode,
+        detail: `Proxy ${t.mode.toUpperCase()} : adresse/port manquants`
+      });
+      await ses.setProxy({ mode: 'direct' });
+      return;
+    }
+    const scheme = t.mode === 'socks5' ? 'socks5' : 'http';
+    await ses.setProxy({
+      proxyRules: `${scheme}=${t.host}:${t.port}`,
+      proxyBypassRules: t.bypassLocal === false ? '' : '<local>'
+    });
+    updateTunnelStatus({
+      connected: true,
+      mode: t.mode,
+      detail: `Proxy ${t.mode.toUpperCase()} ${t.host}:${t.port}`
+    });
+    return;
+  }
+
+  if (t.mode === 'relay') {
+    if (!t.host || !t.port) {
+      updateTunnelStatus({
+        connected: false,
+        mode: 'relay',
+        detail: 'Relais ROOST : adresse/port manquants'
+      });
+      await ses.setProxy({ mode: 'direct' });
+      return;
+    }
+    const relayUrl = `${t.tls ? 'wss' : 'ws'}://${t.host}:${t.port}`;
+    relayProxy = new RelayLocalProxy(relayUrl, t.key || undefined, (connected, detail) => {
+      updateTunnelStatus({
+        connected,
+        mode: 'relay',
+        detail,
+        localProxyPort: relayProxy?.port || undefined
+      });
+    });
+    try {
+      const port = await relayProxy.start();
+      await ses.setProxy({
+        proxyRules: `http=127.0.0.1:${port}`,
+        proxyBypassRules: t.bypassLocal === false ? '' : '<local>'
+      });
+      updateTunnelStatus({
+        connected: false,
+        mode: 'relay',
+        detail: `Connexion au relais ${relayUrl}…`,
+        localProxyPort: port
+      });
+    } catch (err) {
+      updateTunnelStatus({
+        connected: false,
+        mode: 'relay',
+        detail: `Relais : ${(err as Error).message}`
+      });
+      await ses.setProxy({ mode: 'direct' });
+    }
+    return;
+  }
+
+  if (t.mode === 'wireguard') {
+    await applyWireGuardDesktop();
+  }
+}
+
+async function applyWireGuardDesktop(): Promise<void> {
+  const ses = session.defaultSession;
+  const config = settings.tunnel.wireguardConfig?.trim();
+  if (!config) {
+    updateTunnelStatus({
+      connected: false,
+      mode: 'wireguard',
+      detail: 'WireGuard : configuration .conf manquante'
+    });
+    return;
+  }
+  if (process.platform !== 'linux') {
+    updateTunnelStatus({
+      connected: false,
+      mode: 'wireguard',
+      detail:
+        'Sur Windows/macOS, activez le tunnel avec le client WireGuard officiel, puis utilisez le mode Proxy/Relais si besoin.'
+    });
+    return;
+  }
+  const wgPath = path.join(app.getPath('userData'), 'roost-wg.conf');
+  try {
+    fs.writeFileSync(wgPath, config, { mode: 0o600 });
+  } catch (err) {
+    updateTunnelStatus({
+      connected: false,
+      mode: 'wireguard',
+      detail: `WireGuard : écriture impossible (${(err as Error).message})`
+    });
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    execFile('wg-quick', ['down', wgPath], { timeout: 15000 }, () => {
+      execFile('wg-quick', ['up', wgPath], { timeout: 30000 }, (error) => {
+        if (error) {
+          updateTunnelStatus({
+            connected: false,
+            mode: 'wireguard',
+            detail: `WireGuard (wg-quick) : ${error.message.split('\n')[0]}`
+          });
+        } else {
+          updateTunnelStatus({
+            connected: true,
+            mode: 'wireguard',
+            detail: 'Tunnel WireGuard actif (wg-quick)'
+          });
+        }
+        resolve();
+      });
+    });
+  });
+  // Le trafic passe au niveau système : aucun proxy à définir dans Electron.
+  await ses.setProxy({ mode: 'direct' }).catch(() => undefined);
+}
+
+function applyKeepAwake(): void {
+  if (settings.keepAwake) {
+    if (keepAwakeBlockerId === null) {
+      keepAwakeBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+    }
+  } else if (keepAwakeBlockerId !== null) {
+    if (powerSaveBlocker.isStarted(keepAwakeBlockerId)) {
+      powerSaveBlocker.stop(keepAwakeBlockerId);
+    }
+    keepAwakeBlockerId = null;
+  }
+}
+
+/* ===================== Onglets (BrowserView) ===================== */
+
+function tabInfo(id: string): RoostTab | null {
+  const view = views.get(id);
+  if (!view) return null;
+  const wc = view.webContents;
+  return {
+    id,
+    url: wc.getURL(),
+    title: wc.getTitle() || wc.getURL(),
+    favicon: favicons.get(id),
+    loading: wc.isLoading(),
+    canGoBack: wc.canGoBack(),
+    canGoForward: wc.canGoForward()
+  };
+}
+
+function pushTabInfo(id: string): void {
+  const info = tabInfo(id);
+  if (info) send('roost://tab-updated', info);
+}
+
+function createView(id: string, url: string): BrowserView {
+  const existing = views.get(id);
+  if (existing) {
+    existing.webContents.loadURL(url).catch(() => undefined);
+    return existing;
+  }
+
+  const view = new BrowserView({
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: settings.allowMixedContent,
+      autoplayPolicy: settings.autoplay
+        ? 'no-user-gesture-required'
+        : 'user-gesture-required'
+    }
+  });
+  views.set(id, view);
+
+  const wc = view.webContents;
+  if (settings.userAgent.trim()) {
+    wc.setUserAgent(settings.userAgent);
+  }
+
+  wc.setWindowOpenHandler(({ url: openUrl }) => {
+    if (openUrl && !openUrl.startsWith('roost://')) {
+      send('roost://open-tab-request', openUrl);
+    }
+    return { action: 'deny' };
+  });
+
+  wc.on('did-start-loading', () => pushTabInfo(id));
+  wc.on('did-stop-loading', () => pushTabInfo(id));
+  wc.on('did-finish-load', () => pushTabInfo(id));
+  wc.on('page-title-updated', () => pushTabInfo(id));
+  wc.on('did-navigate', () => pushTabInfo(id));
+  wc.on('did-navigate-in-page', () => pushTabInfo(id));
+  wc.on('page-favicon-updated', (_e, urls) => {
+    if (urls.length) favicons.set(id, urls[0]);
+    pushTabInfo(id);
+  });
+  wc.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') {
+      wc.toggleDevTools();
+      event.preventDefault();
+    }
+    if (
+      input.type === 'keyDown' &&
+      input.control &&
+      input.shift &&
+      input.key.toLowerCase() === 'i'
+    ) {
+      wc.toggleDevTools();
+      event.preventDefault();
+    }
+  });
+
+  wc.loadURL(url).catch(() => {
+    wc.loadURL('about:blank').catch(() => undefined);
+  });
+  return view;
+}
+
+function activateView(id: string, url: string, bounds: ViewBounds): void {
+  if (!mainWindow) return;
+  lastBounds = bounds;
+  if (url.startsWith('roost://')) {
+    mainWindow.setBrowserView(null as unknown as BrowserView);
+    activeViewId = null;
+    return;
+  }
+  const view = views.get(id);
+  if (!view) return;
+  activeViewId = id;
+  mainWindow.setBrowserView(view);
+  view.setBounds({
+    x: Math.max(0, bounds.x),
+    y: Math.max(0, bounds.y),
+    width: Math.max(0, bounds.width),
+    height: Math.max(0, bounds.height)
+  });
+}
+
+function recreateAllViews(): void {
+  const snapshots: Array<{ id: string; url: string }> = [];
+  for (const [id, view] of views.entries()) {
+    const u = view.webContents.getURL();
+    if (u && !u.startsWith('roost://')) snapshots.push({ id, url: u });
+    try {
+      view.webContents.close();
+    } catch {
+      /* ignore */
+    }
+  }
+  views.clear();
+  if (mainWindow) mainWindow.setBrowserView(null as unknown as BrowserView);
+  for (const s of snapshots) createView(s.id, s.url);
+  if (activeViewId && views.has(activeViewId)) {
+    const url = views.get(activeViewId)?.webContents.getURL() ?? '';
+    activateView(activeViewId, url, lastBounds);
+  }
+}
+
+/* ===================== Fenêtre principale ===================== */
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 720,
+    minHeight: 480,
+    title: 'ROOST Browser',
+    backgroundColor: '#0b0e17',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  mainWindow = win;
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url && !url.startsWith('roost://')) send('roost://open-tab-request', url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') {
+      win.webContents.toggleDevTools();
+      event.preventDefault();
+    }
+  });
+
+  const devUrl = process.env.ROOST_RENDERER_URL;
+  if (devUrl) {
+    void win.loadURL(devUrl);
+  } else {
+    const indexPath = path.join(__dirname, '..', '..', 'web', 'dist', 'index.html');
+    void win.loadFile(indexPath);
+  }
+
+  win.on('resize', () => {
+    const view = activeViewId ? views.get(activeViewId) : undefined;
+    if (view && mainWindow) view.setBounds(lastBounds);
+  });
+  win.on('closed', () => {
+    mainWindow = null;
+  });
+  return win;
+}
+
+function registerIpc(): void {
+  ipcMain.handle('roost:get-settings', () => settings);
+
+  ipcMain.handle('roost:set-settings', async (_e, incoming: BrowserSettings) => {
+    const previous = settings;
+    settings = {
+      ...DEFAULT_SETTINGS,
+      ...incoming,
+      tunnel: { ...DEFAULT_SETTINGS.tunnel, ...(incoming.tunnel ?? {}) }
+    };
+    saveSettings();
+
+    const tunnelChanged =
+      JSON.stringify(previous.tunnel) !== JSON.stringify(settings.tunnel);
+    if (tunnelChanged) {
+      await applyProxy();
+    } else {
+      updateTunnelStatus({ ...currentTunnelStatus, mode: settings.tunnel.mode });
+    }
+    applyKeepAwake();
+
+    const needsRecreate =
+      previous.allowMixedContent !== settings.allowMixedContent ||
+      previous.autoplay !== settings.autoplay ||
+      previous.userAgent !== settings.userAgent;
+    if (needsRecreate) recreateAllViews();
+
+    return settings;
+  });
+
+  ipcMain.handle('roost:create-tab', (_e, id: string, url: string) => {
+    if (!url.startsWith('roost://')) createView(id, url);
+  });
+
+  ipcMain.handle(
+    'roost:activate-tab',
+    (_e, id: string, url: string, bounds: ViewBounds) => {
+      activateView(id, url, bounds);
+    }
+  );
+
+  ipcMain.handle('roost:set-bounds', (_e, id: string, bounds: ViewBounds) => {
+    lastBounds = bounds;
+    const view = views.get(id);
+    if (view && id === activeViewId) {
+      view.setBounds({
+        x: Math.max(0, bounds.x),
+        y: Math.max(0, bounds.y),
+        width: Math.max(0, bounds.width),
+        height: Math.max(0, bounds.height)
+      });
+    }
+  });
+
+  ipcMain.handle('roost:close-tab', (_e, id: string) => {
+    const view = views.get(id);
+    if (view) {
+      const wasActive = activeViewId === id;
+      views.delete(id);
+      favicons.delete(id);
+      if (wasActive && mainWindow) {
+        mainWindow.setBrowserView(null as unknown as BrowserView);
+        activeViewId = null;
+      }
+      try {
+        view.webContents.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  });
+
+  ipcMain.handle('roost:navigate', (_e, id: string, url: string) => {
+    const view = views.get(id);
+    if (view) view.webContents.loadURL(url).catch(() => undefined);
+    else if (!url.startsWith('roost://')) createView(id, url);
+  });
+  ipcMain.handle('roost:go-back', (_e, id: string) => {
+    views.get(id)?.webContents.goBack();
+  });
+  ipcMain.handle('roost:go-forward', (_e, id: string) => {
+    views.get(id)?.webContents.goForward();
+  });
+  ipcMain.handle('roost:reload', (_e, id: string) => {
+    const wc = views.get(id)?.webContents;
+    wc?.reload();
+  });
+  ipcMain.handle('roost:stop', (_e, id: string) => {
+    views.get(id)?.webContents.stop();
+  });
+  ipcMain.handle('roost:download', (_e, url: string) => {
+    const view = activeViewId ? views.get(activeViewId) : undefined;
+    view?.webContents.downloadURL(url);
+  });
+}
+
+/* ===================== Démarrage ===================== */
+
+app.whenReady().then(async () => {
+  settingsPath = path.join(app.getPath('userData'), 'roost-settings.json');
+  settings = loadSettings();
+  configureSession();
+  registerIpc();
+  createWindow();
+  applyKeepAwake();
+  await applyProxy();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (relayProxy) relayProxy.stop();
+  if (keepAwakeBlockerId !== null && powerSaveBlocker.isStarted(keepAwakeBlockerId)) {
+    powerSaveBlocker.stop(keepAwakeBlockerId);
+  }
+  app.quit();
+});

@@ -1,0 +1,615 @@
+package com.roost.browser
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Environment
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.result.ActivityResult
+import androidx.webkit.ProxyConfig
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.getcapacitor.BridgeWebViewClient
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import java.io.BufferedReader
+import java.io.StringReader
+import java.lang.reflect.Proxy as JavaProxy
+import java.util.concurrent.Executor
+
+/**
+ * Plugin natif ROOST pour Android / Android TV.
+ *
+ * - Chaque onglet est une vraie WebView ajoutée par-dessus l'interface
+ *   Capacitor, avec contenu mixte toujours autorisé.
+ * - Proxy WebView (HTTP / SOCKS5 / relais ROOST en proxy classique).
+ * - Tunnel VPN WireGuard système via VpnService (bibliothèque officielle).
+ * - Écran allumé (FLAG_KEEP_SCREEN_ON) pour la lecture 24/7.
+ */
+@CapacitorPlugin(name = "RoostNative")
+class RoostNativePlugin : Plugin() {
+
+    private data class TabView(val id: String, val webView: WebView)
+
+    private val tabs = mutableMapOf<String, TabView>()
+    private val seenStreams = mutableMapOf<String, Long>()
+
+    @Volatile private var mixedContent = true
+    @Volatile private var ignoreCertErrors = false
+    @Volatile private var autoplayEnabled = true
+    @Volatile private var keepAwakeEnabled = false
+    @Volatile private var customUserAgent: String? = null
+
+    @Volatile private var proxyMode: String = "off"
+    @Volatile private var proxyHost: String = ""
+    @Volatile private var proxyPort: Int = 0
+    @Volatile private var proxyTls: Boolean = false
+
+    private var wgBackend: GoBackend? = null
+    @Volatile private var wgConnected: Boolean = false
+    private var pendingWgConfigText: String? = null
+
+    private val wgTunnel = object : Tunnel {
+        override fun getName(): String = "roost"
+        override fun onStateChange(newState: Tunnel.State) {
+            wgConnected = newState == Tunnel.State.UP
+            notifyListeners("tunnelStatus", tunnelStatus(wgConnected, "wireguard",
+                if (wgConnected) "Tunnel WireGuard actif" else "Tunnel WireGuard arrêté"))
+        }
+        override fun onStatsChange(stats: Tunnel.Statistics?) {
+            // Statistiques optionnelles : ignorées pour l'instant.
+        }
+    }
+
+    override fun load() {
+        super.load()
+        // WebView principale (interface) : contenu mixte + certificats selon réglages.
+        try {
+            val bridgeWebView = bridge.webView
+            applyBaseSettings(bridgeWebView.settings)
+            val client = object : BridgeWebViewClient(bridge) {
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: SslErrorHandler?,
+                    error: SslError?
+                ) {
+                    if (ignoreCertErrors) handler?.proceed() else super.onReceivedSslError(view, handler, error)
+                }
+            }
+            bridge.setWebViewClient(client)
+        } catch (e: Exception) {
+            // Ne jamais empêcher le démarrage de l'application.
+            android.util.Log.w("RoostNative", "configure bridge webview failed", e)
+        }
+        applyKeepAwakeFlag()
+    }
+
+    /* ---------------- Réglages généraux ---------------- */
+
+    @PluginMethod
+    fun configureWebView(call: PluginCall) {
+        mixedContent = call.getBoolean("mixedContent", true) ?: true
+        ignoreCertErrors = call.getBoolean("ignoreCertificateErrors", false) ?: false
+        autoplayEnabled = call.getBoolean("autoplay", true) ?: true
+        keepAwakeEnabled = call.getBoolean("keepAwake", false) ?: false
+        customUserAgent = call.getString("userAgent")?.takeIf { it.isNotBlank() }
+
+        activity.runOnUiThread {
+            try {
+                applyBaseSettings(bridge.webView.settings)
+            } catch (e: Exception) {
+                android.util.Log.w("RoostNative", "apply settings to bridge webview", e)
+            }
+            for (tab in tabs.values) {
+                applyBaseSettings(tab.webView.settings)
+            }
+            applyKeepAwakeFlag()
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun setKeepAwake(call: PluginCall) {
+        keepAwakeEnabled = call.getBoolean("on", false) ?: false
+        applyKeepAwakeFlag()
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    private fun applyKeepAwakeFlag() {
+        val act = activity ?: return
+        act.runOnUiThread {
+            if (keepAwakeEnabled) {
+                act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                act.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun applyBaseSettings(s: WebSettings) {
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.databaseEnabled = true
+        s.allowFileAccess = true
+        s.allowContentAccess = true
+        s.loadWithOverviewMode = true
+        s.useWideViewPort = true
+        s.setSupportZoom(true)
+        s.builtInZoomControls = true
+        s.displayZoomControls = false
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.mediaPlaybackRequiresUserGesture = !autoplayEnabled
+        @Suppress("DEPRECATION")
+        s.mixedContentMode = if (mixedContent) {
+            WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        } else {
+            WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        customUserAgent?.let { s.userAgentString = it }
+        try {
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(bridge.webView, true)
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "cookies", e)
+        }
+    }
+
+    /* ---------------- Proxy WebView ---------------- */
+
+    @PluginMethod
+    fun setProxy(call: PluginCall) {
+        proxyMode = call.getString("mode", "off") ?: "off"
+        proxyHost = call.getString("host", "") ?: ""
+        proxyPort = call.getInt("port", 0) ?: 0
+        proxyTls = call.getBoolean("tls", false) ?: false
+
+        activity.runOnUiThread {
+            val ok = applyProxyToWebView(bridge.webView)
+            for (tab in tabs.values) applyProxyToWebView(tab.webView)
+            val status = when {
+                proxyMode == "off" -> tunnelStatus(false, "off", "Tunnel désactivé")
+                !ok -> tunnelStatus(false, proxyMode,
+                    "Proxy non appliqué : WebView trop ancienne ou mode non pris en charge (Android 12+ recommandé).")
+                proxyMode == "relay" -> tunnelStatus(true, "relay",
+                    "Relais ROOST $proxyHost:$proxyPort (proxy local)")
+                else -> tunnelStatus(true, proxyMode,
+                    "Proxy $proxyMode $proxyHost:$proxyPort")
+            }
+            notifyListeners("tunnelStatus", status)
+            call.resolve(status)
+        }
+    }
+
+    private fun proxyRule(): String? {
+        if (proxyHost.isBlank() || proxyPort <= 0) return null
+        return when (proxyMode) {
+            "http" -> "http://$proxyHost:$proxyPort"
+            "socks5" -> "socks5://$proxyHost:$proxyPort"
+            "relay" -> "${if (proxyTls) "https" else "http"}://$proxyHost:$proxyPort"
+            else -> null
+        }
+    }
+
+    private fun applyProxyToWebView(webView: WebView): Boolean {
+        return try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                return false
+            }
+            val rule = proxyRule()
+            val executor = Executor { r -> r.run() }
+            if (rule == null) {
+                // Proxy désactivé : on retire la règle en réappliquant une config vide
+                // via clear si disponible, sinon on laisse l'état précédent.
+                try {
+                    val clearMethod = WebViewCompat::class.java.getMethod(
+                        "clearProxyOverride", WebView::class.java
+                    )
+                    clearMethod.invoke(null, webView)
+                } catch (e: Exception) {
+                    val empty = ProxyConfig.Builder().build()
+                    WebViewCompat.setProxyOverride(webView, empty, executor, noopProxyCallback())
+                }
+                return true
+            }
+            val config = ProxyConfig.Builder()
+                .addProxyRule(rule)
+                .build()
+            WebViewCompat.setProxyOverride(webView, config, executor, noopProxyCallback())
+            true
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "setProxyOverride failed", e)
+            false
+        }
+    }
+
+    private fun findProxyCallbackClass(): Class<*> {
+        val m = WebViewCompat::class.java.methods.firstOrNull { it.name == "setProxyOverride" }
+        return m?.parameterTypes?.lastOrNull()
+            ?: Class.forName("androidx.webkit.WebViewCompat\$ProxyControllerCallback")
+    }
+
+    private fun noopProxyCallback(type: Class<*> = findProxyCallbackClass()): Any {
+        return JavaProxy.newProxyInstance(
+            type.classLoader, arrayOf(type)
+        ) { _, _, _ -> null }
+    }
+
+    /* ---------------- WireGuard (VPN) ---------------- */
+
+    @PluginMethod
+    fun startWireGuard(call: PluginCall) {
+        val configText = call.getString("config", "") ?: ""
+        if (configText.isBlank()) {
+            call.resolve(tunnelStatus(false, "wireguard", "WireGuard : configuration .conf manquante"))
+            return
+        }
+        pendingWgConfigText = configText
+        val prepareIntent = try {
+            android.net.VpnService.prepare(context)
+        } catch (e: Exception) {
+            null
+        }
+        if (prepareIntent != null) {
+            // L'utilisateur doit autoriser la connexion VPN (boîte système).
+            startActivityForResult(call, prepareIntent, "vpnPermissionResult")
+        } else {
+            doStartWireGuard(call, configText)
+        }
+    }
+
+    @ActivityCallback
+    fun vpnPermissionResult(call: PluginCall, result: ActivityResult) {
+        val configText = pendingWgConfigText
+        if (result.resultCode == Activity.RESULT_OK && configText != null) {
+            doStartWireGuard(call, configText)
+        } else {
+            pendingWgConfigText = null
+            call.resolve(tunnelStatus(false, "wireguard", "WireGuard : autorisation VPN refusée"))
+        }
+    }
+
+    private fun doStartWireGuard(call: PluginCall, configText: String) {
+        try {
+            val config = Config.from(BufferedReader(StringReader(configText)))
+            val backend = wgBackend ?: GoBackend(context).also { wgBackend = it }
+            backend.setTunnel(wgTunnel, Tunnel.State.UP, config)
+            wgConnected = true
+            pendingWgConfigText = null
+            val status = tunnelStatus(true, "wireguard", "Tunnel WireGuard actif")
+            notifyListeners("tunnelStatus", status)
+            call.resolve(status)
+        } catch (e: Exception) {
+            android.util.Log.e("RoostNative", "WireGuard start failed", e)
+            pendingWgConfigText = null
+            call.resolve(tunnelStatus(false, "wireguard",
+                "WireGuard : ${e.message ?: "erreur inconnue"}"))
+        }
+    }
+
+    @PluginMethod
+    fun stopWireGuard(call: PluginCall) {
+        try {
+            wgBackend?.setTunnel(wgTunnel, Tunnel.State.DOWN, null)
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "WireGuard stop", e)
+        }
+        wgConnected = false
+        val status = tunnelStatus(false, "wireguard", "Tunnel WireGuard arrêté")
+        notifyListeners("tunnelStatus", status)
+        call.resolve(status)
+    }
+
+    @PluginMethod
+    fun getTunnelStatus(call: PluginCall) {
+        val status = when {
+            wgConnected -> tunnelStatus(true, "wireguard", "Tunnel WireGuard actif")
+            proxyMode != "off" -> tunnelStatus(true, proxyMode, "Proxy $proxyMode $proxyHost:$proxyPort")
+            else -> tunnelStatus(false, "off", "Tunnel désactivé")
+        }
+        call.resolve(status)
+    }
+
+    private fun tunnelStatus(connected: Boolean, mode: String, detail: String): JSObject {
+        val o = JSObject()
+        o.put("connected", connected)
+        o.put("mode", mode)
+        o.put("detail", detail)
+        return o
+    }
+
+    /* ---------------- Onglets WebView ---------------- */
+
+    @PluginMethod
+    fun createTab(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        val url = call.getString("url", "about:blank") ?: "about:blank"
+        val x = (call.getDouble("x") ?: 0.0).toFloat()
+        val y = (call.getDouble("y") ?: 0.0).toFloat()
+        val w = (call.getDouble("width") ?: 0.0).toFloat()
+        val h = (call.getDouble("height") ?: 0.0).toFloat()
+
+        activity.runOnUiThread {
+            val webView = WebView(activity)
+            applyBaseSettings(webView.settings)
+            try {
+                CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+            } catch (e: Exception) {
+                // ignore
+            }
+            webView.webViewClient = tabClient(id)
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onReceivedTitle(view: WebView?, title: String?) {
+                    super.onReceivedTitle(view, title)
+                    notifyTab(id)
+                }
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    super.onProgressChanged(view, newProgress)
+                    notifyTab(id, loading = newProgress in 1..99)
+                }
+            }
+            webView.setDownloadListener(downloadListener(id))
+            setBounds(webView, x, y, w, h)
+            webView.visibility = View.GONE
+            val frame = activity.window.decorView as? ViewGroup
+            frame?.addView(webView)
+            tabs[id] = TabView(id, webView)
+            applyProxyToWebView(webView)
+            webView.loadUrl(url)
+            val ret = JSObject(); ret.put("ok", true)
+            call.resolve(ret)
+        }
+    }
+
+    @PluginMethod
+    fun showTab(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        val x = (call.getDouble("x") ?: 0.0).toFloat()
+        val y = (call.getDouble("y") ?: 0.0).toFloat()
+        val w = (call.getDouble("width") ?: 0.0).toFloat()
+        val h = (call.getDouble("height") ?: 0.0).toFloat()
+        activity.runOnUiThread {
+            for ((tabId, tab) in tabs) {
+                tab.webView.visibility = if (tabId == id) View.VISIBLE else View.GONE
+            }
+            tabs[id]?.let { tab ->
+                setBounds(tab.webView, x, y, w, h)
+                tab.webView.bringToFront()
+                tab.webView.requestFocus()
+            }
+            val ret = JSObject(); ret.put("ok", true)
+            call.resolve(ret)
+        }
+    }
+
+    @PluginMethod
+    fun hideTabs(call: PluginCall) {
+        activity.runOnUiThread {
+            for (tab in tabs.values) tab.webView.visibility = View.GONE
+        }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun closeTab(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        activity.runOnUiThread {
+            val tab = tabs.remove(id)
+            tab?.let {
+                (it.webView.parent as? ViewGroup)?.removeView(it.webView)
+                it.webView.stopLoading()
+                it.webView.destroy()
+            }
+        }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun navigateTab(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        val url = call.getString("url", "") ?: ""
+        activity.runOnUiThread { tabs[id]?.webView?.loadUrl(url) }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun tabBack(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        activity.runOnUiThread { tabs[id]?.webView?.goBack() }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun tabForward(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        activity.runOnUiThread { tabs[id]?.webView?.goForward() }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun tabReload(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        activity.runOnUiThread { tabs[id]?.webView?.reload() }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun tabStop(call: PluginCall) {
+        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
+        activity.runOnUiThread { tabs[id]?.webView?.stopLoading() }
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun downloadUrl(call: PluginCall) {
+        val url = call.getString("url", "") ?: ""
+        if (url.isNotBlank()) enqueueDownload(url, null)
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    private fun setBounds(webView: WebView, xCss: Float, yCss: Float, wCss: Float, hCss: Float) {
+        val density = webView.resources.displayMetrics.density
+        val params = FrameLayout.LayoutParams(
+            (wCss * density).toInt().coerceAtLeast(1),
+            (hCss * density).toInt().coerceAtLeast(1)
+        )
+        params.leftMargin = (xCss * density).toInt()
+        params.topMargin = (yCss * density).toInt()
+        webView.layoutParams = params
+    }
+
+    private fun notifyTab(id: String, loading: Boolean? = null) {
+        val tab = tabs[id] ?: return
+        val wv = tab.webView
+        val o = JSObject()
+        o.put("id", id)
+        o.put("url", wv.url ?: "")
+        o.put("title", wv.title ?: wv.url ?: "")
+        o.put("loading", loading ?: wv.progress in 1..99)
+        o.put("canGoBack", wv.canGoBack())
+        o.put("canGoForward", wv.canGoForward())
+        notifyListeners("tabUpdated", o)
+    }
+
+    private fun detectStream(url: String, pageUrl: String) {
+        val clean = url.split('?')[0].split('#')[0].lowercase()
+        val kind = when {
+            clean.endsWith(".m3u8") -> "hls"
+            clean.endsWith(".mpd") -> "dash"
+            clean.endsWith(".mp3") || clean.endsWith(".m4a") ||
+                clean.endsWith(".aac") || clean.endsWith(".flac") ||
+                clean.endsWith(".opus") -> "audio"
+            clean.endsWith(".mp4") || clean.endsWith(".webm") ||
+                clean.endsWith(".mkv") || clean.endsWith(".mov") ||
+                clean.endsWith(".m4v") || clean.endsWith(".ts") -> "video"
+            else -> null
+        } ?: return
+        val now = System.currentTimeMillis()
+        val last = seenStreams[url] ?: 0L
+        if (now - last < 5000) return
+        seenStreams[url] = now
+        val o = JSObject()
+        o.put("id", "stream-$now")
+        o.put("url", url)
+        o.put("pageUrl", pageUrl)
+        o.put("kind", kind)
+        o.put("detectedAt", now.toDouble())
+        notifyListeners("streamDetected", o)
+    }
+
+    private fun tabClient(id: String): WebViewClient {
+        return object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                notifyTab(id, loading = true)
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                notifyTab(id, loading = false)
+            }
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                notifyTab(id, loading = view?.progress in 1..99)
+            }
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) notifyTab(id, loading = false)
+            }
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                if (ignoreCertErrors) handler?.proceed()
+                else super.onReceivedSslError(view, handler, error)
+            }
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?
+            ): android.webkit.WebResourceResponse? {
+                val url = request?.url?.toString()
+                if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    val tab = tabs[id]
+                    detectStream(url, tab?.webView?.url ?: url)
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+        }
+    }
+
+    private fun downloadListener(id: String): DownloadListener {
+        return DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            enqueueDownload(url, mimetype)
+            val o = JSObject()
+            o.put("id", "dl-$id-${System.currentTimeMillis()}")
+            o.put("filename", guessFilename(url, contentDisposition))
+            o.put("url", url)
+            o.put("state", "progressing")
+            o.put("received", 0.0)
+            o.put("total", 0.0)
+            o.put("startedAt", System.currentTimeMillis().toDouble())
+            o.put("mime", mimetype ?: "")
+            notifyListeners("downloadUpdated", o)
+        }
+    }
+
+    private fun guessFilename(url: String, contentDisposition: String?): String {
+        contentDisposition?.let {
+            val match = Regex("filename=\"?([^\";]+)\"?").find(it)
+            if (match != null) return match.groupValues[1]
+        }
+        val name = Uri.parse(url).lastPathSegment ?: "fichier"
+        return if (name.isBlank()) "fichier" else name
+    }
+
+    private fun enqueueDownload(url: String, mimetype: String?) {
+        try {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val req = DownloadManager.Request(Uri.parse(url))
+            req.setMimeType(mimetype)
+            req.setTitle(guessFilename(url, null))
+            req.setDescription("Téléchargé via ROOST Browser")
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, guessFilename(url, null))
+            dm.enqueue(req)
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "enqueueDownload failed", e)
+        }
+    }
+}
