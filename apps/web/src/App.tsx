@@ -312,6 +312,7 @@ type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 't
 export default function App() {
   const electronRef = useRef<ElectronBridge | null>(getElectronBridge());
   const nativeRef = useRef(getNativePlugin());
+  const tabsRef = useRef<RoostTab[]>([]);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
@@ -344,6 +345,8 @@ export default function App() {
   const [iframeNonces, setIframeNonces] = useState<Record<string, number>>({});
   const [vpnOpen, setVpnOpen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
+  const nativeFullscreenRef = useRef(false);
   const [updateInfo, setUpdateInfo] = useState<{ tag: string; url: string } | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState<string | null>(() => {
     try {
@@ -412,12 +415,18 @@ export default function App() {
   useEffect(() => saveJson('roost.bookmarks', bookmarks), [bookmarks]);
   useEffect(() => saveJson('roost.history', history), [history]);
   useEffect(() => {
+    // Les onglets privés ne sont jamais persistés (rien ne doit rester).
     saveJson(
       'roost.tabs',
-      tabs.map((t) => ({ id: t.id, url: t.url, title: t.title }))
+      tabs
+        .filter((t) => !t.private)
+        .map((t) => ({ id: t.id, url: t.url, title: t.title }))
     );
   }, [tabs]);
   useEffect(() => saveJson('roost.activeTabId', activeTabId), [activeTabId]);
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
 
   /* ---------- Zoom impossible dans l'interface (lecteur intégré inclus) ---------- */
   useEffect(() => {
@@ -437,7 +446,8 @@ export default function App() {
   const chromeEligible =
     !!activeTab &&
     !isInternal(activeTab.url) &&
-    (isPlayerUrl(activeTab.url) ||
+    (nativeFullscreen ||
+      isPlayerUrl(activeTab.url) ||
       streams.some((s) => s.pageUrl === activeTab.url));
 
   useEffect(() => {
@@ -449,6 +459,15 @@ export default function App() {
       hideChromeSoon(2500);
     }
   }, [chromeEligible, activeTab?.id, hideChromeSoon]);
+
+  // En plein écran vidéo (fenêtre ou vue native), bouger la souris affiche
+  // brièvement les contrôles, puis la barre se reclipse sans laisser de trace.
+  useEffect(() => {
+    if (!nativeFullscreen) return;
+    const onMove = () => pokeChrome(2500);
+    window.addEventListener('mousemove', onMove);
+    return () => window.removeEventListener('mousemove', onMove);
+  }, [nativeFullscreen, pokeChrome]);
 
   useEffect(() => {
     if (panel || vpnOpen || addressEditing) {
@@ -511,12 +530,16 @@ export default function App() {
           t.id === updated.id ? { ...t, ...updated } : t
         );
       });
+      const isPrivTab =
+        updated.private === true ||
+        tabsRef.current.find((t) => t.id === updated.id)?.private === true;
       const prevUrl = lastUrlByTabRef.current[updated.id];
       if (updated.url && !isInternal(updated.url) && prevUrl !== updated.url) {
         lastUrlByTabRef.current[updated.id] = updated.url;
         // Les pages de résultats de recherche sont des intermédiaires : on ne
         // garde que le lien direct du site atteint (une entrée par hôte).
-        if (!isSearchEngineUrl(updated.url)) {
+        // Navigation privée : jamais d'entrée dans l'historique.
+        if (!isPrivTab && !isSearchEngineUrl(updated.url)) {
           const host = hostOf(updated.url);
           setHistory((h) =>
             [
@@ -532,7 +555,7 @@ export default function App() {
           );
         }
       }
-      if (updated.url && !isInternal(updated.url)) {
+      if (!isPrivTab && updated.url && !isInternal(updated.url)) {
         // Favicon et vrai titre reçus après la navigation : compléter l'entrée
         // (le titre initial peut être l'URL brute).
         setHistory((h) => {
@@ -576,9 +599,15 @@ export default function App() {
       if (chromeEligibleRef.current) pokeChrome(3000);
     };
     const handleFullscreenEnter = () => {
-      if (chromeEligibleRef.current) setChromeVisible(false);
+      nativeFullscreenRef.current = true;
+      setNativeFullscreen(true);
+      setChromeVisible(false);
     };
-    const handleFullscreenExit = () => pokeChrome(3000);
+    const handleFullscreenExit = () => {
+      nativeFullscreenRef.current = false;
+      setNativeFullscreen(false);
+      pokeChrome(3000);
+    };
 
     if (electronRef.current) {
       const b = electronRef.current;
@@ -591,6 +620,8 @@ export default function App() {
           void openInTabRef.current(url);
         })
       );
+      cleanups.push(b.onFullscreenEnter(handleFullscreenEnter));
+      cleanups.push(b.onFullscreenExit(handleFullscreenExit));
     } else if (nativeRef.current) {
       const p = nativeRef.current;
       void p.addListener('tabUpdated', handleTabUpdated).then((h) =>
@@ -816,16 +847,22 @@ export default function App() {
 
   /* ---------- Navigation ---------- */
   const openInTab = useCallback(
-    async (rawUrl: string, activate = true): Promise<string> => {
+    async (rawUrl: string, activate = true, isPrivate = false): Promise<string> => {
       const url = normalizeUrl(rawUrl, settings.searchEngine);
-      jlog(`openInTab ${url}`);
+      jlog(`openInTab ${url}${isPrivate ? ' (privé)' : ''}`);
       const tab: RoostTab = {
         id: uid('tab'),
         url,
-        title: isInternal(url) ? 'ROOST' : url,
+        title:
+          isPrivate && isInternal(url)
+            ? 'Navigation privée'
+            : isInternal(url)
+              ? 'ROOST'
+              : url,
         loading: !isInternal(url),
         canGoBack: false,
-        canGoForward: false
+        canGoForward: false,
+        ...(isPrivate ? { private: true } : {})
       };
       setTabs((prev) => {
         const next = [...prev, tab];
@@ -835,10 +872,12 @@ export default function App() {
 
       if (!isInternal(url)) {
         if (electronRef.current) {
-          await electronRef.current.createTab(tab.id, url).catch(() => undefined);
+          await electronRef.current
+            .createTab(tab.id, url, isPrivate)
+            .catch(() => undefined);
         } else if (nativeRef.current) {
           const res = await nativeRef.current
-            .createTab({ id: tab.id, url, ...getBounds() })
+            .createTab({ id: tab.id, url, private: isPrivate, ...getBounds() })
             .catch(() => null);
           jlog(`createTab natif ok=${res?.ok}`);
           if (res && res.ok === false) {
@@ -847,6 +886,11 @@ export default function App() {
             );
           }
         }
+      } else if (isPrivate && electronRef.current) {
+        // Onglet privé démarrant sur l'accueil interne : signaler le mode
+        // privé au processus principal pour que la première vraie navigation
+        // utilise la session éphémère.
+        await electronRef.current.createTab(tab.id, url, true).catch(() => undefined);
       }
       return tab.id;
     },
@@ -864,7 +908,8 @@ export default function App() {
         return;
       }
       if (isInternal(activeTab.url)) {
-        await openInTab(url);
+        // Départ depuis l'accueil : un onglet privé reste privé.
+        await openInTab(url, true, activeTab.private === true);
         return;
       }
       setTabs((prev) =>
@@ -1251,6 +1296,13 @@ export default function App() {
               <Globe size={15} />
             )}
             <span className="tab-title">{tab.title || tab.url}</span>
+            {tab.private && (
+              <EyeOff
+                size={13}
+                className="tab-private-badge"
+                aria-label="Navigation privée"
+              />
+            )}
             <span
               className="tab-close"
               role="button"
@@ -1525,6 +1577,10 @@ export default function App() {
                 onCloseTab={(id) => void closeTab(id)}
                 onNewTab={() => {
                   void openInTab(HOME_URL);
+                  setPanel(null);
+                }}
+                onNewPrivateTab={() => {
+                  void openInTab(HOME_URL, true, true);
                   setPanel(null);
                 }}
                 onMenu={() => setPanel('menu')}
@@ -2230,6 +2286,7 @@ function TabsPanel(props: {
   onActivate: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewTab: () => void;
+  onNewPrivateTab: () => void;
   onMenu: () => void;
   onClose: () => void;
 }) {
@@ -2242,7 +2299,11 @@ function TabsPanel(props: {
             <Folder size={17} /> Onglets
             <span className="seg-badge">{props.tabs.length}</span>
           </button>
-          <button className="seg-btn" disabled>
+          <button
+            className="seg-btn"
+            data-tv-focus
+            onClick={() => props.onNewPrivateTab()}
+          >
             <EyeOff size={17} /> Navigation privée
           </button>
         </div>
@@ -2251,7 +2312,10 @@ function TabsPanel(props: {
             <div className="tab-card-head">
               <SiteAvatar url={t.url} favicon={t.favicon} size={40} round={false} />
               <span className="tab-card-text">
-                <span className="row-title">{t.title || t.url}</span>
+                <span className="row-title">
+                  {t.title || t.url}
+                  {t.private ? ' · privé' : ''}
+                </span>
                 <br />
                 <span className="row-sub">{hostOf(t.url)}</span>
               </span>

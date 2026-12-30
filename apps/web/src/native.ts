@@ -19,7 +19,7 @@ export interface ElectronBridge {
   platform: 'electron';
   getSettings(): Promise<BrowserSettings>;
   setSettings(settings: BrowserSettings): Promise<BrowserSettings>;
-  createTab(id: string, url: string): Promise<void>;
+  createTab(id: string, url: string, isPrivate?: boolean): Promise<void>;
   activateTab(id: string, url: string, bounds: ViewBounds): Promise<void>;
   setBounds(id: string, bounds: ViewBounds): Promise<void>;
   closeTab(id: string): Promise<void>;
@@ -34,6 +34,8 @@ export interface ElectronBridge {
   onDownloadUpdated(cb: (item: DownloadItem) => void): () => void;
   onTunnelStatus(cb: (status: TunnelStatus) => void): () => void;
   onOpenTabRequest(cb: (url: string) => void): () => void;
+  onFullscreenEnter(cb: () => void): () => void;
+  onFullscreenExit(cb: () => void): () => void;
 }
 
 /** Interface du plugin Kotlin RoostNative (Android / Android TV). */
@@ -56,7 +58,7 @@ interface RoostNativePlugin {
   startWireGuard(options: { config: string }): Promise<TunnelStatus>;
   stopWireGuard(): Promise<TunnelStatus>;
   getTunnelStatus(): Promise<TunnelStatus>;
-  createTab(options: { id: string; url: string } & ViewBounds): Promise<{ ok: boolean }>;
+  createTab(options: { id: string; url: string; private?: boolean } & ViewBounds): Promise<{ ok: boolean }>;
   showTab(options: { id: string } & ViewBounds): Promise<{ ok: boolean }>;
   hideTabs(): Promise<{ ok: boolean }>;
   closeTab(options: { id: string }): Promise<{ ok: boolean }>;

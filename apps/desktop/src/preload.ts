@@ -27,8 +27,8 @@ contextBridge.exposeInMainWorld('roost', {
   setSettings: (settings: BrowserSettings): Promise<BrowserSettings> =>
     ipcRenderer.invoke('roost:set-settings', settings),
 
-  createTab: (id: string, url: string): Promise<void> =>
-    ipcRenderer.invoke('roost:create-tab', id, url),
+  createTab: (id: string, url: string, isPrivate?: boolean): Promise<void> =>
+    ipcRenderer.invoke('roost:create-tab', id, url, isPrivate === true),
   activateTab: (id: string, url: string, bounds: ViewBounds): Promise<void> =>
     ipcRenderer.invoke('roost:activate-tab', id, url, bounds),
   setBounds: (id: string, bounds: ViewBounds): Promise<void> =>
@@ -50,5 +50,7 @@ contextBridge.exposeInMainWorld('roost', {
   onTunnelStatus: (cb: (s: TunnelStatus) => void) =>
     subscribe('roost://tunnel-status', cb),
   onOpenTabRequest: (cb: (url: string) => void) =>
-    subscribe('roost://open-tab-request', cb)
+    subscribe('roost://open-tab-request', cb),
+  onFullscreenEnter: (cb: () => void) => subscribe('roost://fullscreen-enter', () => cb()),
+  onFullscreenExit: (cb: () => void) => subscribe('roost://fullscreen-exit', () => cb())
 });

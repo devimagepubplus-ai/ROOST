@@ -4,7 +4,8 @@ import {
   BrowserWindow,
   ipcMain,
   powerSaveBlocker,
-  session
+  session,
+  type Session
 } from 'electron';
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -62,8 +63,13 @@ let currentTunnelStatus: TunnelStatus = {
   mode: settings.tunnel.mode,
   detail: 'Tunnel désactivé'
 };
-let sessionConfigured = false;
 let relayProxy: RelayLocalProxy | null = null;
+/** Vues privées par identifiant d'onglet (navigation privée). */
+const viewPrivate = new Map<string, boolean>();
+const PRELOAD_PATH = path.join(__dirname, 'preload.js');
+function logRoost(...args: unknown[]): void {
+  console.log('[roost]', ...args);
+}
 
 function loadSettings(): BrowserSettings {
   try {
@@ -419,16 +425,35 @@ class RelayLocalProxy {
 
 /* ===================== Configuration de session ===================== */
 
-function configureSession(): void {
-  const ses = session.defaultSession;
+const PRIVATE_PARTITION = 'roost-private';
+const configuredSessions = new Set<Session>();
 
-  if (sessionConfigured) return;
-  sessionConfigured = true;
+/**
+ * Session de navigation privée : partition NON persistante, donc entièrement
+ * en mémoire (cookies/cache effacés à la fermeture de l'application).
+ */
+function privateSession(): Session {
+  return session.fromPartition(PRIVATE_PARTITION);
+}
 
-  ses.setCertificateVerifyProc((_request, callback) => {
-    if (settings.ignoreCertificateErrors) callback(0);
-    else callback(-2);
-  });
+/**
+ * Politique de certificats. Attention : dans Electron, callback(0) accepte
+ * le certificat et callback(-2) le REJETTE (documenté dans electron.d.ts).
+ * Par défaut on ne touche donc à rien (vérification système normale) ; si
+ * l'utilisateur demande d'ignorer les erreurs, on accepte tout.
+ */
+function applyCertificatePolicy(ses: Session): void {
+  if (settings.ignoreCertificateErrors) {
+    ses.setCertificateVerifyProc((_request, callback) => callback(0));
+  } else {
+    ses.setCertificateVerifyProc(null);
+  }
+}
+
+function configureOneSession(ses: Session): void {
+  if (configuredSessions.has(ses)) return;
+  configuredSessions.add(ses);
+  applyCertificatePolicy(ses);
 
   ses.webRequest.onHeadersReceived((details, callback) => {
     const headers = details.responseHeaders ?? {};
@@ -540,8 +565,22 @@ function configureSession(): void {
   });
 }
 
+function configureSession(): void {
+  configureOneSession(session.defaultSession);
+  configureOneSession(privateSession());
+}
+
+/** Applique la même règle de proxy aux sessions normale et privée. */
+async function proxyBoth(config: Parameters<Session['setProxy']>[0]): Promise<void> {
+  await Promise.all([
+    session.defaultSession.setProxy(config).catch(() => undefined),
+    privateSession()
+      .setProxy(config)
+      .catch(() => undefined)
+  ]);
+}
+
 async function applyProxy(): Promise<void> {
-  const ses = session.defaultSession;
   const t = settings.tunnel;
 
   if (relayProxy) {
@@ -550,7 +589,7 @@ async function applyProxy(): Promise<void> {
   }
 
   if (t.mode === 'off') {
-    await ses.setProxy({ mode: 'direct' });
+    await proxyBoth({ mode: 'direct' });
     updateTunnelStatus({ connected: false, mode: 'off', detail: 'Tunnel désactivé' });
     return;
   }
@@ -562,11 +601,11 @@ async function applyProxy(): Promise<void> {
         mode: t.mode,
         detail: `Proxy ${t.mode.toUpperCase()} : adresse/port manquants`
       });
-      await ses.setProxy({ mode: 'direct' });
+      await proxyBoth({ mode: 'direct' });
       return;
     }
     const scheme = t.mode === 'socks5' ? 'socks5' : 'http';
-    await ses.setProxy({
+    await proxyBoth({
       proxyRules: `${scheme}=${t.host}:${t.port}`,
       proxyBypassRules: t.bypassLocal === false ? '' : '<local>'
     });
@@ -585,7 +624,7 @@ async function applyProxy(): Promise<void> {
         mode: 'relay',
         detail: 'Relais ROOST : adresse/port manquants'
       });
-      await ses.setProxy({ mode: 'direct' });
+      await proxyBoth({ mode: 'direct' });
       return;
     }
     const relayUrl = `${t.tls ? 'wss' : 'ws'}://${t.host}:${t.port}`;
@@ -599,7 +638,7 @@ async function applyProxy(): Promise<void> {
     });
     try {
       const port = await relayProxy.start();
-      await ses.setProxy({
+      await proxyBoth({
         proxyRules: `http=127.0.0.1:${port}`,
         proxyBypassRules: t.bypassLocal === false ? '' : '<local>'
       });
@@ -615,7 +654,7 @@ async function applyProxy(): Promise<void> {
         mode: 'relay',
         detail: `Relais : ${(err as Error).message}`
       });
-      await ses.setProxy({ mode: 'direct' });
+      await proxyBoth({ mode: 'direct' });
     }
     return;
   }
@@ -626,7 +665,6 @@ async function applyProxy(): Promise<void> {
 }
 
 async function applyWireGuardDesktop(): Promise<void> {
-  const ses = session.defaultSession;
   const config = settings.tunnel.wireguardConfig?.trim();
   if (!config) {
     updateTunnelStatus({
@@ -677,7 +715,7 @@ async function applyWireGuardDesktop(): Promise<void> {
     });
   });
   // Le trafic passe au niveau système : aucun proxy à définir dans Electron.
-  await ses.setProxy({ mode: 'direct' }).catch(() => undefined);
+  await proxyBoth({ mode: 'direct' });
 }
 
 function applyKeepAwake(): void {
@@ -706,7 +744,8 @@ function tabInfo(id: string): RoostTab | null {
     favicon: favicons.get(id),
     loading: wc.isLoading(),
     canGoBack: wc.canGoBack(),
-    canGoForward: wc.canGoForward()
+    canGoForward: wc.canGoForward(),
+    private: viewPrivate.get(id) ?? false
   };
 }
 
@@ -715,16 +754,22 @@ function pushTabInfo(id: string): void {
   if (info) send('roost://tab-updated', info);
 }
 
-function createView(id: string, url: string): BrowserView {
+function createView(id: string, url: string, isPrivate = false): BrowserView {
+  viewPrivate.set(id, isPrivate);
   const existing = views.get(id);
   if (existing) {
-    existing.webContents.loadURL(url).catch(() => undefined);
+    logRoost(`vue existante ${id} -> ${url}`);
+    existing.webContents.loadURL(url).catch((err: Error) => {
+      console.error(`[roost] loadURL refusé (${id}) : ${err.message}`);
+    });
     return existing;
   }
 
+  logRoost(`création vue ${id} privée=${isPrivate} url=${url}`);
   const view = new BrowserView({
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: PRELOAD_PATH,
+      session: isPrivate ? privateSession() : session.defaultSession,
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
@@ -775,9 +820,25 @@ function createView(id: string, url: string): BrowserView {
     }
   });
 
-  wc.loadURL(url).catch(() => {
-    wc.loadURL('about:blank').catch(() => undefined);
+  wc.on('did-fail-load', (_e, code, desc, failedUrl, isMainFrame) => {
+    if (isMainFrame) {
+      console.error(
+        `[roost] échec chargement (${id}) code=${code} ${desc} url=${failedUrl}`
+      );
+    }
   });
+  wc.on('did-finish-load', () => {
+    if (wc.getURL() === url) logRoost(`chargement terminé (${id}) : ${url}`);
+  });
+  wc.on('enter-html-full-screen', () => send('roost://fullscreen-enter', {}));
+  wc.on('leave-html-full-screen', () => send('roost://fullscreen-exit', {}));
+
+  wc.loadURL(url)
+    .then(() => logRoost(`loadURL ok (${id}) : ${url}`))
+    .catch((err: Error) => {
+      console.error(`[roost] loadURL échec (${id}) : ${err.message} -> about:blank`);
+      wc.loadURL('about:blank').catch(() => undefined);
+    });
   return view;
 }
 
@@ -802,10 +863,12 @@ function activateView(id: string, url: string, bounds: ViewBounds): void {
 }
 
 function recreateAllViews(): void {
-  const snapshots: Array<{ id: string; url: string }> = [];
+  const snapshots: Array<{ id: string; url: string; isPrivate: boolean }> = [];
   for (const [id, view] of views.entries()) {
     const u = view.webContents.getURL();
-    if (u && !u.startsWith('roost://')) snapshots.push({ id, url: u });
+    if (u && !u.startsWith('roost://')) {
+      snapshots.push({ id, url: u, isPrivate: viewPrivate.get(id) ?? false });
+    }
     try {
       view.webContents.close();
     } catch {
@@ -814,7 +877,7 @@ function recreateAllViews(): void {
   }
   views.clear();
   if (mainWindow) mainWindow.setBrowserView(null as unknown as BrowserView);
-  for (const s of snapshots) createView(s.id, s.url);
+  for (const s of snapshots) createView(s.id, s.url, s.isPrivate);
   if (activeViewId && views.has(activeViewId)) {
     const url = views.get(activeViewId)?.webContents.getURL() ?? '';
     activateView(activeViewId, url, lastBounds);
@@ -833,13 +896,21 @@ function createWindow(): BrowserWindow {
     backgroundColor: '#0b0e17',
     autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: PRELOAD_PATH,
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false
     }
   });
   mainWindow = win;
+  logRoost(
+    `fenêtre créée, preload ${PRELOAD_PATH} : ${
+      fs.existsSync(PRELOAD_PATH) ? 'OK' : 'MANQUANT'
+    }`
+  );
+  win.webContents.on('preload-error', (_e, preloadPath, error) => {
+    console.error(`[roost] preload ${preloadPath} : ${error.message}`);
+  });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url && !url.startsWith('roost://')) send('roost://open-tab-request', url);
@@ -895,6 +966,13 @@ function registerIpc(): void {
     }
     applyKeepAwake();
 
+    if (previous.ignoreCertificateErrors !== settings.ignoreCertificateErrors) {
+      for (const ses of [session.defaultSession, privateSession()]) {
+        applyCertificatePolicy(ses);
+        ses.clearCache().catch(() => undefined);
+      }
+    }
+
     const needsRecreate =
       previous.allowMixedContent !== settings.allowMixedContent ||
       previous.autoplay !== settings.autoplay ||
@@ -904,9 +982,15 @@ function registerIpc(): void {
     return settings;
   });
 
-  ipcMain.handle('roost:create-tab', (_e, id: string, url: string) => {
-    if (!url.startsWith('roost://')) createView(id, url);
-  });
+  ipcMain.handle(
+    'roost:create-tab',
+    (_e, id: string, url: string, isPrivate?: boolean) => {
+      // Toujours enregistrer le mode privé, même pour un départ sur l'accueil
+      // interne (la vue sera créée à la première vraie navigation).
+      viewPrivate.set(id, isPrivate === true);
+      if (!url.startsWith('roost://')) createView(id, url, isPrivate === true);
+    }
+  );
 
   ipcMain.handle(
     'roost:activate-tab',
@@ -934,6 +1018,7 @@ function registerIpc(): void {
       const wasActive = activeViewId === id;
       views.delete(id);
       favicons.delete(id);
+      viewPrivate.delete(id);
       if (wasActive && mainWindow) {
         mainWindow.setBrowserView(null as unknown as BrowserView);
         activeViewId = null;
@@ -949,7 +1034,9 @@ function registerIpc(): void {
   ipcMain.handle('roost:navigate', (_e, id: string, url: string) => {
     const view = views.get(id);
     if (view) view.webContents.loadURL(url).catch(() => undefined);
-    else if (!url.startsWith('roost://')) createView(id, url);
+    else if (!url.startsWith('roost://')) {
+      createView(id, url, viewPrivate.get(id) ?? false);
+    }
   });
   ipcMain.handle('roost:go-back', (_e, id: string) => {
     views.get(id)?.webContents.goBack();

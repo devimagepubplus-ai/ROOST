@@ -143,6 +143,11 @@ textarea {
   flex-shrink: 0;
 }
 
+.tab .tab-private-badge {
+  flex: none;
+  color: #f5b544;
+}
+
 .tab .tab-spinner {
   animation: spin 1s linear infinite;
   flex-shrink: 0;

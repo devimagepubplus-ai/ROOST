@@ -53,7 +53,7 @@ import java.util.concurrent.Executor
 @CapacitorPlugin(name = "RoostNative")
 class RoostNativePlugin : Plugin() {
 
-    private data class TabView(val id: String, val webView: WebView, var faviconDataUrl: String? = null)
+    private data class TabView(val id: String, val webView: WebView, var faviconDataUrl: String? = null, val isPrivate: Boolean = false)
 
     private val tabs = ConcurrentHashMap<String, TabView>()
     private val seenStreams = ConcurrentHashMap<String, Long>()
@@ -561,12 +561,17 @@ class RoostNativePlugin : Plugin() {
         val y = (call.getDouble("y") ?: 0.0).toFloat()
         val w = (call.getDouble("width") ?: 0.0).toFloat()
         val h = (call.getDouble("height") ?: 0.0).toFloat()
+        val isPrivate = call.getBoolean("private") ?: false
 
         activity.runOnUiThread {
             try {
-            diag("createTab", "id=$id url=$url")
+            diag("createTab", "id=$id url=$url prive=$isPrivate")
             val webView = WebView(activity)
             applyBaseSettings(webView.settings)
+            if (isPrivate) {
+                // Navigation privée : aucun cache conservé pour cette vue.
+                webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            }
             try {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
             } catch (e: Exception) {
@@ -580,7 +585,7 @@ class RoostNativePlugin : Plugin() {
             webView.visibility = View.GONE
             val frame = activity.window.decorView as? ViewGroup
             frame?.addView(webView)
-            tabs[id] = TabView(id, webView)
+            tabs[id] = TabView(id, webView, isPrivate = isPrivate)
             applyProxyToWebView(webView)
             webView.loadUrl(url)
             val ret = JSObject(); ret.put("ok", true)
@@ -648,6 +653,15 @@ class RoostNativePlugin : Plugin() {
         activity.runOnUiThread {
             val tab = tabs.remove(id)
             tab?.let {
+                if (it.isPrivate) {
+                    // Navigation privée : ne rien laisser derrière soi.
+                    try {
+                        it.webView.clearCache(true)
+                        it.webView.clearHistory()
+                    } catch (e: Exception) {
+                        // ignore
+                    }
+                }
                 (it.webView.parent as? ViewGroup)?.removeView(it.webView)
                 it.webView.stopLoading()
                 it.webView.destroy()
@@ -752,6 +766,7 @@ class RoostNativePlugin : Plugin() {
         o.put("loading", loading ?: wv.progress in 1..99)
         o.put("canGoBack", wv.canGoBack())
         o.put("canGoForward", wv.canGoForward())
+        o.put("private", tab.isPrivate)
         tab.faviconDataUrl?.let { o.put("favicon", it) }
         notifyListeners("tabUpdated", o)
     }

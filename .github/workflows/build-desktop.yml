@@ -68,6 +68,22 @@ jobs:
           VITE_ROOST_BUILD: ${{ github.run_number }}
         run: npm run build
 
+      - name: Installer le binaire Electron (pour le test fumée)
+        shell: bash
+        run: node node_modules/electron/install.js
+
+      - name: Test fumée — lancement réel de l’app (${{ matrix.target }})
+        shell: bash
+        continue-on-error: ${{ matrix.target != 'linux' }}
+        run: |
+          set -o pipefail
+          if [ "${{ matrix.target }}" = "linux" ]; then
+            command -v xvfb-run >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; }
+            xvfb-run -a node apps/desktop/scripts/smoke.mjs
+          else
+            node apps/desktop/scripts/smoke.mjs
+          fi
+
       - name: Préparer le node_modules local de production (évite le pruning de la racine par electron-builder)
         shell: bash
         run: |
@@ -87,6 +103,26 @@ jobs:
         run: |
           set -o pipefail
           npm run ${{ matrix.script }} 2>&1 | tee /tmp/electron-builder.log
+
+      - name: Test fumée — AppImage packagée (Linux)
+        if: ${{ matrix.target == 'linux' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          cd apps/desktop/release
+          APP=$(ls *.AppImage | head -1)
+          ./$APP --appimage-extract >/dev/null
+          BIN_REL=""
+          for cand in squashfs-root/roost-browser squashfs-root/ROOST-Browser; do
+            if [ -x "$cand" ]; then BIN_REL="$cand"; break; fi
+          done
+          if [ -z "$BIN_REL" ]; then
+            BIN_REL=$(find squashfs-root -maxdepth 1 -type f -perm /111 | head -1)
+          fi
+          echo "Binaire packagé testé : $BIN_REL"
+          ls -la squashfs-root | head -20
+          cd "$GITHUB_WORKSPACE"
+          ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" xvfb-run -a node apps/desktop/scripts/smoke.mjs
 
       - name: Extraire les erreurs de packaging
         if: failure()

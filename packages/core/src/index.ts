@@ -82,6 +82,8 @@ export interface RoostTab {
   canGoForward: boolean;
   isMediaPlayer?: boolean;
   pinned?: boolean;
+  /** Navigation privée : session éphémère, rien n'est conservé (historique, cookies, cache). */
+  private?: boolean;
 }
 
 export type MediaKind = 'hls' | 'dash' | 'video' | 'audio' | 'iframe';
