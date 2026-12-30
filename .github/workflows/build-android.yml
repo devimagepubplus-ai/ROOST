@@ -160,6 +160,12 @@ jobs:
           name: ROOST-Android-1.0.${{ github.run_number }}
           path: apk
 
+      - name: Activer l'accélération KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Installer et lancer l'APK sur émulateur
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -168,6 +174,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-boot-timeout: 600
+          disable-animations: true
           script: |
             adb install apk/*.apk
             adb shell am start -W -n com.roost.browser/com.roost.browser.MainActivity || true
@@ -175,8 +182,12 @@ jobs:
             PID=$(adb shell pidof com.roost.browser || true)
             if [ -z "$PID" ]; then
               echo "ECHEC: processus absent apres lancement (crash au démarrage)"
-              adb logcat -d -t 500 AndroidRuntime:E *:E | tail -120
+              adb logcat -d -t 800 | grep -iE "FATAL EXCEPTION|AndroidRuntime|Process: com.roost" | head -40
+              CRASH=$(adb logcat -d | grep -A 22 "FATAL EXCEPTION" | head -26 | tr '\n' ' ' | cut -c1-1200)
+              echo "::error::Crash demarrage ROOST: $CRASH"
               exit 1
             fi
             echo "OK: processus vivant, pid=$PID"
+            FOCUS=$(adb shell dumpsys window windows | grep -i mCurrentFocus | head -1)
+            echo "::notice::Fenetre active: $FOCUS"
             adb shell dumpsys activity activities | grep -m1 topResumedActivity || true
