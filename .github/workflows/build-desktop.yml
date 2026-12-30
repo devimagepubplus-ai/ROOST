@@ -75,6 +75,8 @@ jobs:
       - name: Test fumée — lancement réel de l’app (${{ matrix.target }})
         shell: bash
         continue-on-error: ${{ matrix.target != 'linux' }}
+        env:
+          ROOST_SMOKE_RESULT: ${{ github.workspace }}/smoke-result-${{ matrix.target }}-unpackaged.txt
         run: |
           set -o pipefail
           if [ "${{ matrix.target }}" = "linux" ]; then
@@ -83,6 +85,14 @@ jobs:
           else
             node apps/desktop/scripts/smoke.mjs
           fi
+
+      - name: Publier le résultat du test fumée (non packagé)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-result-${{ matrix.target }}-unpackaged
+          path: smoke-result-${{ matrix.target }}-unpackaged.txt
+          if-no-files-found: ignore
 
       - name: Préparer le node_modules local de production (évite le pruning de la racine par electron-builder)
         shell: bash
@@ -122,7 +132,15 @@ jobs:
           echo "Binaire packagé testé : $BIN_REL"
           ls -la squashfs-root | head -20
           cd "$GITHUB_WORKSPACE"
-          ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" xvfb-run -a node apps/desktop/scripts/smoke.mjs
+          ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs
+
+      - name: Publier le résultat du test fumée (packagé)
+        if: ${{ matrix.target == 'linux' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-result-linux-packaged
+          path: smoke-result-linux-packaged.txt
+          if-no-files-found: ignore
 
       - name: Extraire les erreurs de packaging
         if: failure()

@@ -1763,6 +1763,18 @@ function Toggle({
   );
 }
 
+/** Libellé de la version installée (pour le panneau Diagnostic). */
+function roostBuildLabel(): string {
+  const envBuild = Number((import.meta as any).env?.VITE_ROOST_BUILD);
+  if (getElectronBridge()) {
+    return envBuild > 0 ? `desktop-test-${envBuild}` : 'desktop (build intégré)';
+  }
+  if (isNativePlatform()) {
+    return envBuild > 0 ? `android-test-${envBuild}` : 'android (build intégré)';
+  }
+  return 'version web';
+}
+
 interface SettingRowProps {
   title: string;
   desc?: string;
@@ -2074,6 +2086,15 @@ function SettingsPanel(props: {
 
         <div className="setting-group">
           <h3>Diagnostic</h3>
+          <div className="setting-desc" style={{ marginBottom: 8 }}>
+            Version installée : <strong>{roostBuildLabel()}</strong>
+            {' — moteur : '}
+            {getElectronBridge()
+              ? 'Electron (desktop)'
+              : isNativePlatform()
+                ? 'Android'
+                : 'Web'}
+          </div>
           <button className="mini-btn" onClick={() => void loadDiagnostic()} data-tv-focus>
             Générer le journal
           </button>

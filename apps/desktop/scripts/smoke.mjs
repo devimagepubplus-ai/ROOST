@@ -4,9 +4,10 @@
  * Lance l'application réelle (Electron) en mode headless, pilote son
  * interface via le protocole de débogage Chrome (CDP), puis vérifie
  * qu'une vraie page se charge dans une vue d'onglet :
- *   1. création d'un onglet normal + chargement ;
- *   2. navigation dans l'onglet existant ;
- *   3. onglet privé (session éphémère).
+ *   1. vraie page HTTPS distante (https://example.com) ;
+ *   2. création d'un onglet normal + chargement (page locale) ;
+ *   3. navigation dans l'onglet existant ;
+ *   4. onglet privé (session éphémère).
  *
  * Utilisation :
  *   node apps/desktop/scripts/smoke.mjs                      (app non packagée)
@@ -33,6 +34,29 @@ const DEADLINE_MS = 150000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function fail(message) {
   throw new Error(message);
+}
+
+/* Journal de résultat (écrit dans $ROOST_SMOKE_RESULT pour la CI). */
+const resultLines = [];
+function note(line) {
+  resultLines.push(line);
+  console.log(`[smoke] ${line}`);
+}
+function writeResult(verdict) {
+  const content = [...resultLines, `VERDICT: ${verdict}`].join('\n') + '\n';
+  const outPath = process.env.ROOST_SMOKE_RESULT || '';
+  if (outPath) {
+    try {
+      fs.writeFileSync(outPath, content);
+    } catch {
+      /* ignore */
+    }
+  }
+  try {
+    fs.appendFileSync(path.join(os.tmpdir(), 'roost-smoke-result.txt'), content);
+  } catch {
+    /* ignore */
+  }
 }
 
 /* ---------- Serveur de test local ---------- */
@@ -206,12 +230,12 @@ async function main() {
       );
     };
 
-    const assertViewContent = async (label, target, title, marker) => {
+    const assertViewContent = async (label, target, title, marker, subDeadline) => {
       const cdp = new Cdp(target.webSocketDebuggerUrl);
       await cdp.connect();
       try {
         await cdp.send('Runtime.enable');
-        await waitFor(label, deadline, async () => {
+        await waitFor(label, subDeadline ?? deadline, async () => {
           const v = await cdp.evaluate(
             `document.title === ${JSON.stringify(title)} && ` +
               `(document.body?.innerText || '').includes(${JSON.stringify(marker)})`
@@ -223,7 +247,27 @@ async function main() {
       }
     };
 
-    // 1) Onglet normal : création + chargement réel
+    // 1) Vraie page HTTPS distante (certificat réel) : attrape les erreurs
+    //    de vérification de certificat et les blocages réseau profonds.
+    const httpsUrl = 'https://example.com/';
+    await shell.evaluate(
+      `(async () => { await window.roost.createTab('smokehttps', ${JSON.stringify(httpsUrl)}); ` +
+        `await window.roost.activateTab('smokehttps', ${JSON.stringify(httpsUrl)}, {x:0,y:0,width:1200,height:700}); })()`
+    );
+    const httpsDeadline = Math.min(deadline, Date.now() + 60000);
+    const viewHttps = await waitFor('vue HTTPS', httpsDeadline, () =>
+      findView(httpsUrl, new Set())
+    );
+    await assertViewContent(
+      'contenu HTTPS (example.com)',
+      viewHttps,
+      'Example Domain',
+      'Example Domain',
+      httpsDeadline
+    );
+    note('PASS 1/4 : page HTTPS réelle chargée (certificat accepté)');
+
+    // 2) Onglet normal : création + chargement réel
     await shell.evaluate(
       `(async () => { await window.roost.createTab('smoke1', ${JSON.stringify(url1)}); ` +
         `await window.roost.activateTab('smoke1', ${JSON.stringify(url1)}, {x:0,y:0,width:1200,height:700}); })()`
@@ -233,7 +277,7 @@ async function main() {
     );
     console.log(`[smoke] vue créée (onglet normal) : ${view1.url}`);
     await assertViewContent('contenu page 1', view1, 'ROOSTSMOKEOK', 'SMOKE_OK_1');
-    console.log('[smoke] PASS 1/3 : page chargée dans un onglet normal');
+    note('PASS 2/4 : page chargée dans un onglet normal');
 
     // 2) Navigation dans l'onglet existant
     await shell.evaluate(`window.roost.navigate('smoke1', ${JSON.stringify(url2)})`);
@@ -241,7 +285,7 @@ async function main() {
       findView(url2, new Set())
     );
     await assertViewContent('contenu page 2', view2, 'ROOSTSMOKE2', 'SMOKE_OK_2');
-    console.log('[smoke] PASS 2/3 : navigation dans l’onglet existant');
+    note('PASS 3/4 : navigation dans l’onglet existant');
 
     // 3) Onglet privé (session éphémère)
     await shell.evaluate(
@@ -257,12 +301,14 @@ async function main() {
       'ROOSTSMOKEOK',
       'SMOKE_OK_1'
     );
-    console.log('[smoke] PASS 3/3 : onglet privé (session éphémère)');
+    note('PASS 4/4 : onglet privé (session éphémère)');
 
     shell.close();
+    writeResult('PASS');
     console.log('[smoke] SMOKE PASS — toutes les vérifications ont réussi');
   } catch (e) {
     console.error(`[smoke] SMOKE FAIL : ${e.message}`);
+    writeResult(`FAIL: ${e.message}`);
     try {
       const targets = await listTargets();
       console.error(
