@@ -149,3 +149,34 @@ jobs:
           files: |
             ROOST-Android-1.0.${{ github.run_number }}.apk
             roost-web.zip
+
+  smoke-test:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer l'APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ROOST-Android-1.0.${{ github.run_number }}
+          path: apk
+
+      - name: Installer et lancer l'APK sur émulateur
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 600
+          script: |
+            adb install apk/*.apk
+            adb shell am start -W -n com.roost.browser/com.roost.browser.MainActivity || true
+            sleep 30
+            PID=$(adb shell pidof com.roost.browser || true)
+            if [ -z "$PID" ]; then
+              echo "ECHEC: processus absent apres lancement (crash au démarrage)"
+              adb logcat -d -t 500 AndroidRuntime:E *:E | tail -120
+              exit 1
+            fi
+            echo "OK: processus vivant, pid=$PID"
+            adb shell dumpsys activity activities | grep -m1 topResumedActivity || true
