@@ -48,13 +48,25 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: SDK Android
-        uses: android-actions/setup-android@v3
-
-      - name: Installer Android SDK 34
+      - name: Installer Android SDK 34 (manuellement)
         run: |
+          set -e
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          if ! command -v sdkmanager > /dev/null 2>&1; then
+            echo "Téléchargement des outils de ligne de commande Android..."
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+            rm -rf /tmp/cmdline-tools-unzip
+            mkdir -p /tmp/cmdline-tools-unzip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-unzip
+            mv /tmp/cmdline-tools-unzip/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "sdk.dir=$ANDROID_HOME" > apps/mobile/android/local.properties
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
       - name: Dépendances npm
         run: npm ci --ignore-scripts
