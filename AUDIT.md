@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 30/12/2026, après les releases `android-test-33` et `desktop-test-27`.
+État au 30/12/2026, après les releases `android-test-34` et `desktop-test-28` (v1.0.28).
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-33`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-27`), builds CI GitHub Actions pour toutes les plateformes |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-34`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-28`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -34,6 +34,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 25 | Android TV : écran bleu (splash bloqué) quelques instants après l'entrée dans l'app, puis page vide en saisissant une URL ; site web trop chargé en textes explicatifs | ✅ corrigé (`android-test-29`) : splash limité à 4 s maximum (`setKeepOnScreenCondition`), rendu WebView logiciel forcé sur TV (GPU TV capricieux), fond sombre des vues, bornes de secours si les dimensions remontées sont nulles, mode privé préservé après recréation d'une vue crashée ; site réduit au logo + 4 blocs de téléchargement (aucun texte explicatif). Non testable sur vraie TV dans le sandbox : à confirmer sur l'appareil |
 | 26 | Système de mise à jour horaire en arrière-plan (Android 1×/h, desktop 6 h) avec installeur APK déclenché en douce ; demande d'OTA synchrone bloquante au démarrage | ✅ corrigé (`android-test-32` / `desktop-test-26`) : vérification unique au lancement sur l'écran de démarrage, téléchargement du bundle web (`roost-web.zip` des releases) via `@capawesome/capacitor-live-update` (Android) ou electron-updater piloté par l'UI (desktop), écran bloquant avec barre de progression non ignorable, rechargement/installation automatique à 100 % ; anciens intervalles et `downloadAndInstall` Kotlin supprimés ; boutons de fenêtre desktop réparés (méthodes preload/handlers perdus lors d'une édition parallèle) |
 | 27 | Écran de vérification OTA statique ; attente de contenu avec image de vidéo en pause ; site sans bouton direct selon l'appareil ; app nommée « ROOST Browser » ; demande de refonte en 4 versions natives séparées (Core + Android Mobile / Android TV / Windows / Linux) | ✅ corrigé (`android-test-33` / `desktop-test-27`) : logo pulsant (léger zoom alterné) pendant la vérification au démarrage ; attente de contenu = écran noir avec point pulsant central (plus d'image de vidéo en pause) ; site : section qui identifie l'appareil et télécharge directement le bon fichier (Android/Windows/Linux/macOS détectés) ; app renommée « ROOST » partout (launcher, fenêtre, titres, installeur) ; architecture 4 cibles proposée dans `ARCHITECTURE.md` (stack conservée Capacitor+Electron, flavors Android mobile/tv puis configs Electron windows/linux, migration par phases vérifiées en CI) |
+| 28 | Règle d’or : supprimer tout ce qui n’a pas été explicitement demandé ; macOS/Apple jamais demandé (lien de téléchargement .dmg présent sur le site) | ✅ corrigé (`android-test-34` / `desktop-test-28` v1.0.28) : macOS retiré partout (carte + détection du site, job CI `macos-latest`, script `dist:mac` + config `.dmg` Electron, liens doc) — `desktop-test-28` ne contient que Windows `.exe` + Linux AppImage/.deb ; panneau Diagnostic + journaux `jlog`/`diag` retirés (web, natif Android, Electron) ; boutons bonus du lecteur intégré retirés (vitesse de lecture, image dans l’image, sélecteur de qualité manuel, téléchargement du flux) et CSS associé ; typecheck + build complets OK, runs CI 34/28 verts |
 
 ## Builds & publication
 
@@ -46,4 +47,3 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 - Les installeurs/APK sont des **builds de test non signés** : SmartScreen (Windows) et « sources inconnues » (Android) avertiront au premier lancement.
 - Le dépôt GitHub est **public** (30/12/2026) : téléchargements directs sans compte depuis le site et les liens de release, et vérification automatique des mises à jour dans l’app active.
 - L'aperçu des onglets utilise le favicon du site (pas de capture d'écran de la page).
-- Diagnostic intégré : Réglages → Diagnostic → « Générer le journal » (journal JS + journal natif Android).
