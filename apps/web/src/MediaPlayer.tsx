@@ -4,7 +4,6 @@ import type { MediaKind } from '@roost/core';
 import {
   AlertTriangle,
   AudioLines,
-  Captions,
   ChevronLeft,
   Download,
   Gauge,
@@ -81,13 +80,11 @@ export default function MediaPlayer({
     try {
       hlsRef.current?.destroy();
     } catch {
-      /* ignore */
     }
     hlsRef.current = null;
     try {
       dashRef.current?.destroy();
     } catch {
-      /* ignore */
     }
     dashRef.current = null;
   }, []);
@@ -172,22 +169,18 @@ export default function MediaPlayer({
     video.playbackRate = rate;
     if (autoplay) {
       video.play().catch(() => {
-        // Lecture automatique bloquée : l'utilisateur lancera manuellement.
         setMuted(true);
         video.muted = true;
         video.play().catch(() => undefined);
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, kindResolved, destroyEngines]);
 
   useEffect(() => {
     attach();
     return () => destroyEngines();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, kindResolved]);
 
-  // Reconnexion automatique sur erreur réseau du flux (mode 24/7)
   useEffect(() => {
     if (!error || !autoReconnect || retryIn !== null) return;
     if (retryRef.current >= 8) return;
@@ -201,7 +194,6 @@ export default function MediaPlayer({
     return () => window.clearTimeout(t);
   }, [error, autoReconnect, attach, retryIn]);
 
-  // Verrouillage d'écran (Wake Lock) pour lecture continue
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -213,7 +205,6 @@ export default function MediaPlayer({
         if (cancelled) void lock.release();
         else wakeLockRef.current = lock;
       } catch {
-        /* non supporté */
       }
     })();
     return () => {
@@ -257,7 +248,6 @@ export default function MediaPlayer({
       if (document.fullscreenElement) await document.exitFullscreen();
       else await wrapRef.current?.requestFullscreen();
     } catch {
-      /* ignore */
     }
   };
 
@@ -268,7 +258,6 @@ export default function MediaPlayer({
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await v.requestPictureInPicture?.();
     } catch {
-      /* PiP non disponible */
     }
   };
 
@@ -312,9 +301,8 @@ export default function MediaPlayer({
         <button className="icon-btn" onClick={onBack} data-tv-focus aria-label="Retour">
           <ChevronLeft size={22} />
         </button>
-        <div className="player-title" title={title || url}>
+        <div className="player-title">
           {title || 'Lecteur ROOST'}
-          <span className="player-kind">{kindResolved.toUpperCase()}</span>
           {isLive && <span className="live-badge">EN DIRECT</span>}
         </div>
         <a
@@ -324,7 +312,6 @@ export default function MediaPlayer({
           target="_blank"
           rel="noreferrer"
           aria-label="Télécharger le flux"
-          title="Télécharger / ouvrir le fichier"
         >
           <Download size={20} />
         </a>
@@ -332,7 +319,6 @@ export default function MediaPlayer({
 
       <div className={`audio-visual ${kindResolved === 'audio' ? 'visible' : ''}`}>
         <AudioLines size={96} strokeWidth={1.2} />
-        <p>Lecture audio en cours — le flux reste actif en arrière-plan de l'onglet.</p>
       </div>
 
       <video
@@ -369,7 +355,6 @@ export default function MediaPlayer({
       {buffering && !error && (
         <div className="player-buffering">
           <div className="spinner" />
-          <span>Chargement du flux…</span>
         </div>
       )}
 
@@ -492,9 +477,6 @@ export default function MediaPlayer({
         </div>
       </div>
 
-      <div className="player-hint">
-        <Captions size={14} /> Double-cliquez sur la vidéo pour passer en plein écran · Flèches gauche/droite : ±10 s
-      </div>
     </div>
   );
 }

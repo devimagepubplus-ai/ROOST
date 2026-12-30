@@ -46,15 +46,6 @@ import java.lang.reflect.Proxy as JavaProxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
-/**
- * Plugin natif ROOST pour Android / Android TV.
- *
- * - Chaque onglet est une vraie WebView ajoutée par-dessus l'interface
- *   Capacitor, avec contenu mixte toujours autorisé.
- * - Proxy WebView (HTTP / SOCKS5 / relais ROOST en proxy classique).
- * - Tunnel VPN WireGuard système via VpnService (bibliothèque officielle).
- * - Écran allumé (FLAG_KEEP_SCREEN_ON) pour la lecture 24/7.
- */
 @CapacitorPlugin(name = "RoostNative")
 class RoostNativePlugin : Plugin() {
 
@@ -62,9 +53,6 @@ class RoostNativePlugin : Plugin() {
 
     private val tabs = ConcurrentHashMap<String, TabView>()
     private val seenStreams = ConcurrentHashMap<String, Long>()
-    // Dernier URL principal par onglet, mis à jour sur le thread UI uniquement.
-    // shouldInterceptRequest (thread d'arrière-plan) ne doit JAMAIS toucher
-    // aux WebView ni à des maps non protégées : c'était la cause du crash.
     private val lastUrlByTab = ConcurrentHashMap<String, String>()
     private val lastChromeTapByTab = ConcurrentHashMap<String, Long>()
 
@@ -77,7 +65,6 @@ class RoostNativePlugin : Plugin() {
             while (diagLog.size > 150) diagLog.removeAt(0)
             android.util.Log.i("RoostNative", "[$tag] $msg")
         } catch (e: Exception) {
-            // ignore
         }
     }
 
@@ -101,7 +88,6 @@ class RoostNativePlugin : Plugin() {
         call.resolve(ret)
     }
 
-    /** Vrai pendant un plein écran vidéo natif (protège le pull-to-refresh). */
     @Volatile private var isNativeFullscreen = false
 
     @Volatile private var mixedContent = true
@@ -131,7 +117,6 @@ class RoostNativePlugin : Plugin() {
     override fun load() {
         super.load()
         diag("load", "plugin chargé")
-        // WebView principale (interface) : contenu mixte + certificats selon réglages.
         try {
             val bridgeWebView = bridge.webView
             applyBaseSettings(bridgeWebView.settings, forBridgeUi = true)
@@ -146,16 +131,11 @@ class RoostNativePlugin : Plugin() {
             }
             bridge.setWebViewClient(client)
         } catch (e: Exception) {
-            // Ne jamais empêcher le démarrage de l'application.
             android.util.Log.w("RoostNative", "configure bridge webview failed", e)
         }
         applyKeepAwakeFlag()
     }
 
-    /**
-     * Pas de lecture en arrière-plan : quand l'app passe en arrière-plan ou
-     * qu'un onglet est masqué, ses médias sont mis en pause explicitement.
-     */
     private fun pauseTabMedia(wv: WebView) {
         try {
             wv.evaluateJavascript(
@@ -163,7 +143,6 @@ class RoostNativePlugin : Plugin() {
                 null
             )
         } catch (e: Exception) {
-            // ignore
         }
     }
 
@@ -174,7 +153,6 @@ class RoostNativePlugin : Plugin() {
             try {
                 tab.webView.onPause()
             } catch (e: Exception) {
-                // ignore
             }
         }
     }
@@ -185,12 +163,10 @@ class RoostNativePlugin : Plugin() {
             try {
                 tab.webView.onResume()
             } catch (e: Exception) {
-                // ignore
             }
         }
     }
 
-    /* ---------------- Réglages généraux ---------------- */
 
     @PluginMethod
     fun configureWebView(call: PluginCall) {
@@ -245,17 +221,12 @@ class RoostNativePlugin : Plugin() {
         s.allowFileAccess = true
         s.allowContentAccess = true
         if (forBridgeUi) {
-            // Interface de l'app : viewport de l'appareil (meta viewport),
-            // surtout pas de dézoom "overview" qui écrase l'UI sur mobile.
             s.loadWithOverviewMode = false
             s.useWideViewPort = false
         } else {
-            // Pages web des onglets : disposition large type navigateur.
             s.loadWithOverviewMode = true
             s.useWideViewPort = true
         }
-        // Zoom pincement/double-tap désactivé, comme chez VYPN : il gêne
-        // les interactions tactiles des sites (lecteurs, listes, boutons).
         s.setSupportZoom(false)
         s.builtInZoomControls = false
         s.displayZoomControls = false
@@ -277,7 +248,6 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    /* ---------------- Proxy WebView ---------------- */
 
     @PluginMethod
     fun setProxy(call: PluginCall) {
@@ -313,12 +283,6 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    /**
-     * Cherche et invoque une méthode proxy (setProxyOverride / clearProxyOverride)
-     * selon la version d'androidx.webkit : statique sur WebViewCompat, ou via
-     * ProxyController.getInstance(). Les arguments sont construits selon les
-     * types déclarés de la méthode trouvée.
-     */
     private fun invokeProxyMethod(name: String, webView: WebView, config: ProxyConfig?): Boolean {
         val executor = Executor { r -> r.run() }
         val candidateClasses = listOf(
@@ -338,7 +302,6 @@ class RoostNativePlugin : Plugin() {
                         val instance = getInstance?.invoke(null)
                         if (instance != null) targets.add(instance to m)
                     } catch (e: Exception) {
-                        // ignore : on essaiera la classe suivante
                     }
                 }
             }
@@ -391,7 +354,6 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    /* ---------------- WireGuard (VPN) ---------------- */
 
     @PluginMethod
     fun startWireGuard(call: PluginCall) {
@@ -407,7 +369,6 @@ class RoostNativePlugin : Plugin() {
             null
         }
         if (prepareIntent != null) {
-            // L'utilisateur doit autoriser la connexion VPN (boîte système).
             startActivityForResult(call, prepareIntent, "vpnPermissionResult")
         } else {
             doStartWireGuard(call, configText)
@@ -474,7 +435,6 @@ class RoostNativePlugin : Plugin() {
         return o
     }
 
-    /* ---------------- Onglets WebView ---------------- */
 
     private fun tabChromeClient(id: String): WebChromeClient {
         return object : WebChromeClient() {
@@ -520,13 +480,6 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
-    /**
-     * Pendant une lecture, un toucher sur la page réveille la barre de navigation.
-     * Le zoom est impossible : dès que le deuxième doigt se pose (pincement),
-     * tous les événements de ce geste sont consommés avant d'atteindre la page
-     * (ni le moteur WebView, ni le lecteur du site ne reçoivent le pincement).
-     * Les touchers à un doigt restent libres (tap, scroll, double-tap du lecteur).
-     */
     private fun installChromeTapListener(wv: WebView, id: String) {
         try {
             var pinchBlocked = false
@@ -561,7 +514,6 @@ class RoostNativePlugin : Plugin() {
                         false
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> {
-                        // Deuxième doigt : pincement — on annule tout tirage en cours.
                         pinchBlocked = true
                         resetPull(true)
                         true
@@ -570,8 +522,6 @@ class RoostNativePlugin : Plugin() {
                         if (pinchBlocked) {
                             true
                         } else {
-                            // Pull-to-refresh : tirer vers le bas depuis le haut
-                            // de la page recharge la page (comme dans Chrome).
                             val dy = event.rawY - downRawY
                             val dx = event.rawX - downRawX
                             if (!pulling) {
@@ -632,13 +582,11 @@ class RoostNativePlugin : Plugin() {
             val webView = WebView(activity)
             applyBaseSettings(webView.settings)
             if (isPrivate) {
-                // Navigation privée : aucun cache conservé pour cette vue.
                 webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
             }
             try {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
             } catch (e: Exception) {
-                // ignore
             }
             webView.webViewClient = tabClient(id)
             webView.webChromeClient = tabChromeClient(id)
@@ -717,12 +665,10 @@ class RoostNativePlugin : Plugin() {
             val tab = tabs.remove(id)
             tab?.let {
                 if (it.isPrivate) {
-                    // Navigation privée : ne rien laisser derrière soi.
                     try {
                         it.webView.clearCache(true)
                         it.webView.clearHistory()
                     } catch (e: Exception) {
-                        // ignore
                     }
                 }
                 (it.webView.parent as? ViewGroup)?.removeView(it.webView)
@@ -790,13 +736,6 @@ class RoostNativePlugin : Plugin() {
         call.resolve(ret)
     }
 
-    /**
-     * Mise à jour automatique : télécharge la nouvelle version de l'APK en
-     * arrière-plan, puis ouvre automatiquement l'installeur système dès le
-     * téléchargement terminé. Aucune demande dans l'app : Android impose
-     * seulement (une fois) l'autorisation « sources inconnues » et la
-     * confirmation finale de l'installeur système.
-     */
     @PluginMethod
     fun downloadAndInstall(call: PluginCall) {
         val url = call.getString("url", "") ?: ""
@@ -919,10 +858,6 @@ class RoostNativePlugin : Plugin() {
             (wCss * density).toInt().coerceAtLeast(1),
             (hCss * density).toInt().coerceAtLeast(1)
         )
-        // Les coordonnées JS sont relatives à la WebView de l'interface.
-        // On prend son vrai décalage dans la fenêtre (pas une estimation de
-        // barre de statut) pour que la vue native soit exactement alignée :
-        // ni espace vide en trop, ni recouvrement.
         var bridgeLeftPx = 0
         var bridgeTopPx = 0
         try {
@@ -934,7 +869,6 @@ class RoostNativePlugin : Plugin() {
             bridgeLeftPx = bLoc[0] - dLoc[0]
             bridgeTopPx = bLoc[1] - dLoc[1]
         } catch (e: Exception) {
-            // repli : aucun décalage
         }
         params.leftMargin = bridgeLeftPx + (xCss * density).toInt()
         params.topMargin = bridgeTopPx + (yCss * density).toInt()
@@ -1021,9 +955,6 @@ class RoostNativePlugin : Plugin() {
                 view: WebView?,
                 request: android.webkit.WebResourceRequest?
             ): android.webkit.WebResourceResponse? {
-                // ATTENTION : thread d'arrière-plan du WebView. Ne jamais toucher
-                // à la WebView (exception "called on wrong thread" = crash de
-                // l'app) ni à des collections non protégées.
                 try {
                     val url = request?.url?.toString()
                     if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
@@ -1039,8 +970,6 @@ class RoostNativePlugin : Plugin() {
                 view: WebView?,
                 detail: android.webkit.RenderProcessGoneDetail?
             ): Boolean {
-                // Un renderer qui meurt (page lourde ou hôte agressif) ne doit pas
-                // tuer l'application : on recrée la WebView de l'onglet sur place.
                 android.util.Log.w("RoostNative", "RenderProcessGone tab=$id, recréation")
                 diag("renderer", "gone tab=$id, recréation de la vue")
                 try {

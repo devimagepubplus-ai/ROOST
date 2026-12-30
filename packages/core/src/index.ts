@@ -1,4 +1,3 @@
-/** Types et utilitaires partagés entre l'UI, le desktop, Android et le relais. */
 
 export type PlatformKind = 'electron' | 'capacitor' | 'web';
 
@@ -10,40 +9,24 @@ export interface TunnelConfig {
   mode: TunnelMode;
   host: string;
   port: number;
-  /** Identifiant pour le protocole de relais WebSocket (optionnel). */
   key?: string;
-  /** Utiliser TLS pour le relais (wss://). */
   tls?: boolean;
-  /** Contourner le proxy pour les hôtes locaux. */
   bypassLocal?: boolean;
-  /** Configuration WireGuard au format .conf (mode wireguard). */
   wireguardConfig?: string;
 }
 
 export interface BrowserSettings {
-  /** Autorise les ressources HTTP chargées depuis une page HTTPS. */
   allowMixedContent: boolean;
-  /** Supprime les en-têtes Content-Security-Policy des réponses. */
   stripCsp: boolean;
-  /** Injecte Access-Control-Allow-Origin: * pour les médias et API. */
   injectCors: boolean;
-  /** Ignore les erreurs de certificat TLS. */
   ignoreCertificateErrors: boolean;
-  /** Lecture automatique sans geste utilisateur. */
   autoplay: boolean;
-  /** Empêche la mise en veille de l'écran et du CPU (lecture 24/7). */
   keepAwake: boolean;
-  /** User-Agent personnalisé (vide = par défaut). */
   userAgent: string;
-  /** Mode interface 10 pieds (Android TV / grand écran). */
   tvMode: boolean;
-  /** Reconnexion automatique du lecteur en cas de coupure réseau. */
   autoReconnect: boolean;
-  /** Blocage des publicités et trackers connus. */
   blockAds: boolean;
-  /** Moteur utilisé quand la saisie n'est pas une adresse. */
   searchEngine: SearchEngine;
-  /** Nombre maximal d'onglets simultanés. */
   maxTabs: number;
   tunnel: TunnelConfig;
 }
@@ -82,7 +65,6 @@ export interface RoostTab {
   canGoForward: boolean;
   isMediaPlayer?: boolean;
   pinned?: boolean;
-  /** Navigation privée : session éphémère, rien n'est conservé (historique, cookies, cache). */
   private?: boolean;
 }
 
@@ -134,7 +116,6 @@ export interface TunnelStatus {
   bytesDown?: number;
 }
 
-/** Messages du protocole Roost Relay (WebSocket binaire/texte). */
 export type RelayMessage =
   | { type: 'connect'; token?: string; version: number }
   | { type: 'connected'; clientId: string }
@@ -164,7 +145,6 @@ export function normalizeUrl(input: string, searchEngine: SearchEngine = 'duckdu
   if (/^localhost(:\d+)?(\/|$)/i.test(raw) || /^127\.\d+\.\d+\.\d+(:\d+)?(\/|$)/.test(raw)) {
     return `http://${raw}`;
   }
-  // Recherche web si la saisie ne ressemble pas à un domaine
   if (!/^[^\s/]+\.[a-zA-Z]{2,}(:\d+)?(\/|$)/.test(raw)) {
     const q = encodeURIComponent(raw);
     if (searchEngine === 'google') return `https://www.google.com/search?q=${q}`;

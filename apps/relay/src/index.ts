@@ -1,20 +1,3 @@
-/**
- * ROOST Relay — serveur relais auto-hébergé.
- *
- * Les clients ROOST (desktop / Android) se connectent en WebSocket ici, puis
- * demandent :
- *  - des requêtes HTTP(S) complètes  (type "http-request")  -> réponse base64
- *  - des tunnels TCP bruts           (type "tunnel-open" + "tunnel-data")
- *    utilisés pour le CONNECT HTTPS (trafic chiffré de bout en bout).
- *
- * Variables d'environnement :
- *  PORT                 port d'écoute        (défaut 8080)
- *  HOST                 interface d'écoute  (défaut 0.0.0.0)
- *  ROOST_RELAY_TOKEN    clé d'accès partagée (optionnel mais recommandé)
- *
- * Pour exposer le relais en wss://, placez-le derrière un reverse-proxy TLS
- * (nginx, Caddy, Traefik…) qui transfère le WebSocket vers ce port.
- */
 import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
@@ -39,12 +22,6 @@ interface RelayMessage {
   encoding?: 'base64' | 'utf8';
 }
 
-/**
- * Le relais écoute aussi en proxy HTTP classique (forme absolue + CONNECT) :
- * c'est ce mode qu'utilisent Android / Android TV (proxy WebView) et tout
- * client pouvant définir un proxy système. Le mode WebSocket chiffré par clé
- * reste disponible pour les clients ROOST (authentification par jeton).
- */
 function handlePlainProxyRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -138,7 +115,6 @@ server.on('connect', (req, clientSocket, head) => {
       clientSocket.write(`HTTP/1.1 502 Bad Gateway\r\n\r\nROOST Relay: ${err.message}`);
       clientSocket.destroy();
     } catch {
-      /* ignore */
     }
   });
   clientSocket.on('error', () => upstream.destroy());
@@ -146,11 +122,9 @@ server.on('connect', (req, clientSocket, head) => {
 });
 
 
-
 const wss = new WebSocketServer({ server });
 const clients = new Set<WebSocket>();
 
-/** Tunnels TCP ouverts : clé `${clientId}:${tunnelId}` -> socket distant. */
 const tunnels = new Map<string, net.Socket>();
 let clientCounter = 0;
 
@@ -280,15 +254,12 @@ wss.on('connection', (ws) => {
   const clientId = `client-${++clientCounter}`;
   let authenticated = !TOKEN;
   clients.add(ws);
-  console.log(`[roost-relay] client connecté : ${clientId} (total ${clients.size})`);
 
-  // Ping applicatif pour garder les connexions mobiles ouvertes
   const pingTimer = setInterval(() => {
     if (ws.readyState === WebSocket.OPEN) {
       try {
         ws.ping();
       } catch {
-        /* ignore */
       }
     }
   }, 25000);
@@ -365,27 +336,18 @@ wss.on('connection', (ws) => {
         try {
           socket.destroy();
         } catch {
-          /* ignore */
         }
       }
     }
-    console.log(`[roost-relay] client déconnecté : ${clientId} (total ${clients.size})`);
   };
   ws.on('close', cleanupClient);
   ws.on('error', cleanupClient);
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[roost-relay] écoute sur ${HOST}:${PORT} (ws://)`);
-  console.log(
-    TOKEN
-      ? '[roost-relay] authentification par clé activée'
-      : '[roost-relay] ⚠ aucune clé définie : définissez ROOST_RELAY_TOKEN en production'
-  );
 });
 
 const shutdown = () => {
-  console.log('[roost-relay] arrêt…');
   for (const socket of tunnels.values()) socket.destroy();
   tunnels.clear();
   wss.close();

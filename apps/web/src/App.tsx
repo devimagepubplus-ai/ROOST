@@ -20,7 +20,6 @@ import {
   History,
   Home,
   Loader2,
-  Lock,
   MapPin,
   MoreVertical,
   Music,
@@ -36,7 +35,6 @@ import {
   Star,
   Trash2,
   Tv,
-  Unlock,
   Video,
   X,
   Zap
@@ -114,7 +112,6 @@ function colorForHost(host: string): string {
   return AVATAR_COLORS[h % AVATAR_COLORS.length];
 }
 
-/** Favicon du site (capture native) ou avatar-lettré coloré, façon VYPN. */
 function SiteAvatar(props: {
   url: string;
   favicon?: string;
@@ -230,7 +227,6 @@ function saveJson(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    /* stockage plein ou indisponible */
   }
 }
 
@@ -242,7 +238,6 @@ function jlog(msg: string): void {
     while (raw.length > 80) raw.shift();
     saveJson(key, raw);
   } catch {
-    /* ignore */
   }
 }
 
@@ -373,21 +368,11 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Barre de navigation — règle stricte :
-  // - pendant un contenu vidéo (lecteur intégré, flux détecté sur la page,
-  //   ou plein écran natif) : elle est TOTALEMENT absente (display:none,
-  //   aucun espace réservé) et ne réapparaît JAMAIS tant que l'utilisateur
-  //   reste sur ce contenu — toucher l'écran ou bouger la souris n'y change
-  //   rien ;
-  // - partout ailleurs : elle est toujours affichée, en permanence
-  //   (aucun masquage automatique après inactivité).
 
-  /* ---------- Persistance locale ---------- */
   useEffect(() => saveJson('roost.settings', settings), [settings]);
   useEffect(() => saveJson('roost.bookmarks', bookmarks), [bookmarks]);
   useEffect(() => saveJson('roost.history', history), [history]);
   useEffect(() => {
-    // Les onglets privés ne sont jamais persistés (rien ne doit rester).
     saveJson(
       'roost.tabs',
       tabs
@@ -400,7 +385,6 @@ export default function App() {
     tabsRef.current = tabs;
   }, [tabs]);
 
-  /* ---------- Zoom impossible dans l'interface (lecteur intégré inclus) ---------- */
   useEffect(() => {
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length > 1) e.preventDefault();
@@ -409,7 +393,6 @@ export default function App() {
     return () => document.removeEventListener('touchmove', onTouchMove);
   }, []);
 
-  /* ---------- Mode TV : classe CSS globale ---------- */
   useEffect(() => {
     document.body.classList.toggle('tv-mode', settings.tvMode);
     return () => document.body.classList.remove('tv-mode');
@@ -429,8 +412,6 @@ export default function App() {
   }, [chromeEligible, chromeForcedByUi]);
 
 
-
-  /* ---------- Synchronisation avec le moteur natif ---------- */
   useEffect(() => {
     const json = JSON.stringify(settings);
     if (json === lastSettingsJsonRef.current) return;
@@ -441,14 +422,12 @@ export default function App() {
         try {
           await electronRef.current.setSettings(settings);
         } catch {
-          /* ignore */
         }
       } else if (nativeRef.current) {
         try {
           const status = await applySettingsToNative(settings);
           if (status) setTunnelStatus(status);
         } catch {
-          /* ignore */
         }
       }
     };
@@ -456,7 +435,6 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [settings]);
 
-  /* ---------- Chargement des réglages depuis Electron (source de vérité native) ---------- */
   useEffect(() => {
     (async () => {
       if (electronRef.current) {
@@ -465,14 +443,11 @@ export default function App() {
           lastSettingsJsonRef.current = JSON.stringify(s);
           setSettings(s);
         } catch {
-          /* ignore */
         }
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ---------- Boîte de réception des événements natifs ---------- */
   useEffect(() => {
     const cleanups: Array<() => void> = [];
 
@@ -490,9 +465,6 @@ export default function App() {
       const prevUrl = lastUrlByTabRef.current[updated.id];
       if (updated.url && !isInternal(updated.url) && prevUrl !== updated.url) {
         lastUrlByTabRef.current[updated.id] = updated.url;
-        // Les pages de résultats de recherche sont des intermédiaires : on ne
-        // garde que le lien direct du site atteint (une entrée par hôte).
-        // Navigation privée : jamais d'entrée dans l'historique.
         if (!isPrivTab && !isSearchEngineUrl(updated.url)) {
           const host = hostOf(updated.url);
           setHistory((h) =>
@@ -510,8 +482,6 @@ export default function App() {
         }
       }
       if (!isPrivTab && updated.url && !isInternal(updated.url)) {
-        // Favicon et vrai titre reçus après la navigation : compléter l'entrée
-        // (le titre initial peut être l'URL brute).
         setHistory((h) => {
           let changed = false;
           const next = h.map((e) => {
@@ -550,8 +520,6 @@ export default function App() {
 
     const handleTunnel = (s: TunnelStatus) => setTunnelStatus(s);
     const handleChromeTap = () => {
-      // Sans effet, volontairement : pendant une vidéo, la barre ne doit
-      // jamais réapparaître au toucher de l'écran.
     };
     const handleFullscreenEnter = () => {
       nativeFullscreenRef.current = true;
@@ -561,8 +529,6 @@ export default function App() {
     const handleFullscreenExit = () => {
       nativeFullscreenRef.current = false;
       setNativeFullscreen(false);
-      // La visibilité est recalculée par l'effet d'éligibilité : si l'on est
-      // toujours sur un contenu vidéo, la barre reste absente.
     };
 
     if (electronRef.current) {
@@ -604,16 +570,12 @@ export default function App() {
     }
 
     return () => cleanups.forEach((fn) => fn());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ---------- Géométrie de la vue native ---------- */
   const getBounds = useCallback((): ViewBounds => {
     const el = contentRef.current;
     if (!el) return { x: 0, y: 0, width: 0, height: 0 };
     const r = el.getBoundingClientRect();
-    // Barre affichée : la vue native commence juste sous elle (aucun espace
-    // vide). Barre éclipsée : plein écran (aucune bande figée ne reste).
     const barH = chromeVisibleRef.current
       ? Math.round(
       (document.querySelector('.toolbar')?.getBoundingClientRect().height ?? 0) +
@@ -631,9 +593,6 @@ export default function App() {
   const syncNativeView = useCallback(
     async (tab: RoostTab) => {
       if (overlayOpenRef.current) {
-        // Un menu/panneau est ouvert : la vue native (au-dessus de l'interface)
-        // doit rester masquée, sinon elle recouvre le panneau et le rend
-        // inutilisable (cas du lecteur vidéo).
         if (nativeRef.current) {
           await nativeRef.current.hideTabs().catch(() => undefined);
         } else if (electronRef.current) {
@@ -661,7 +620,6 @@ export default function App() {
 
   useEffect(() => {
     if (activeTab) void syncNativeView(activeTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab?.id, activeTab?.url, syncNativeView]);
 
   useEffect(() => {
@@ -677,7 +635,6 @@ export default function App() {
     } else if (activeTab && !isInternal(activeTab.url)) {
       void syncNativeView(activeTab);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel, vpnOpen]);
 
   useEffect(() => {
@@ -699,27 +656,18 @@ export default function App() {
       window.removeEventListener('resize', onResize);
       ro?.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab?.id, activeTab?.url]);
 
   useEffect(() => {
     if (overlayOpenRef.current) return;
     if (activeTab && !isInternal(activeTab.url)) void syncNativeView(activeTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chromeVisible]);
 
-  /* ---------- Mise à jour automatique (aucune demande à l'utilisateur) ----------
-     À chaque lancement (contrôle au plus 1×/h) : si une version plus récente
-     existe, la mise à jour se fait toute seule.
-     - Desktop (Electron) : gérée dans le processus principal
-       (electron-updater : téléchargement puis installation automatiques).
-     - Android : téléchargement automatique de l'APK puis ouverture
-       automatique de l'installeur système (côté Kotlin). */
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        if (!isNativePlatform()) return; // Desktop : processus principal.
+        if (!isNativePlatform()) return;
         const now = Date.now();
         let last = 0;
         try {
@@ -731,7 +679,6 @@ export default function App() {
         try {
           localStorage.setItem('roost.lastUpdateCheck', String(now));
         } catch {
-          // ignore
         }
         const envBuild = Number((import.meta as any).env?.VITE_ROOST_BUILD);
         const current = envBuild > 0 ? envBuild : 20;
@@ -748,13 +695,10 @@ export default function App() {
         if (!rel?.tag_name) return;
         const latest = parseInt(rel.tag_name.slice('android-test-'.length), 10);
         if (!latest || latest <= current) return;
-        // Un seul essai automatique par version : pas de boucle si
-        // l'utilisateur refuse l'installeur système Android.
         try {
           if (localStorage.getItem('roost.autoUpdateAttempted') === rel.tag_name) return;
           localStorage.setItem('roost.autoUpdateAttempted', rel.tag_name);
         } catch {
-          // ignore
         }
         const asset = (rel.assets || []).find((a) =>
           a.name.toLowerCase().endsWith('.apk')
@@ -766,7 +710,6 @@ export default function App() {
             .catch(() => undefined);
         }
       } catch {
-        // Réseau indisponible : on réessaiera au prochain lancement.
       }
     })();
     return () => {
@@ -774,7 +717,6 @@ export default function App() {
     };
   }, []);
 
-  /* ---------- Restauration de la session précédente ---------- */
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
@@ -795,10 +737,8 @@ export default function App() {
         await syncNativeView(at);
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ---------- Navigation ---------- */
   const openInTab = useCallback(
     async (rawUrl: string, activate = true, isPrivate = false): Promise<string> => {
       const url = normalizeUrl(rawUrl, settings.searchEngine);
@@ -834,15 +774,10 @@ export default function App() {
             .catch(() => null);
           jlog(`createTab natif ok=${res?.ok}`);
           if (res && res.ok === false) {
-            showToast(
-              "Impossible d'ouvrir la page : moteur WebView indisponible sur cet appareil ?"
-            );
+            showToast("Page impossible à ouvrir");
           }
         }
       } else if (isPrivate && electronRef.current) {
-        // Onglet privé démarrant sur l'accueil interne : signaler le mode
-        // privé au processus principal pour que la première vraie navigation
-        // utilise la session éphémère.
         await electronRef.current.createTab(tab.id, url, true).catch(() => undefined);
       }
       return tab.id;
@@ -861,7 +796,6 @@ export default function App() {
         return;
       }
       if (isInternal(activeTab.url)) {
-        // Départ depuis l'accueil : un onglet privé reste privé.
         await openInTab(url, true, activeTab.private === true);
         return;
       }
@@ -912,9 +846,6 @@ export default function App() {
       void nativeRef.current.tabReload({ id: activeTab.id }).catch(() => undefined);
   }, [activeTab]);
 
-  // Un changement de réglage (contenu mixte, CSP, CORS, certificats) ne
-  // s'applique pas à une page déjà chargée : on recharge l'onglet actif
-  // automatiquement au lieu d'exiger de quitter et re-sélectionner le contenu.
   const liveSettingsKeyRef = useRef(
     `${settings.allowMixedContent}|${settings.stripCsp}|${settings.injectCors}|${settings.ignoreCertificateErrors}`
   );
@@ -957,7 +888,6 @@ export default function App() {
     [openInTab]
   );
 
-  /* ---------- Barre d'adresse synchronisée ---------- */
   useEffect(() => {
     if (!addressEditing && activeTab) {
       setAddressDraft(activeTab.url === HOME_URL ? '' : displayAddress(activeTab.url));
@@ -1017,7 +947,7 @@ export default function App() {
     }
     setVpnOpen(false);
     setPanel('settings');
-    showToast('Importez votre configuration WireGuard dans les réglages.');
+    showToast('Configuration WireGuard manquante');
   }, [
     tunnelStatus.connected,
     settings.tunnel.wireguardConfig,
@@ -1032,10 +962,8 @@ export default function App() {
     const ua = navigator.userAgent || '';
     const isTv = /\bTV\b|SmartTV|Android TV|BRAVIA|HbbTV|NetCast|Viera/i.test(ua);
     if (isTv && !settings.tvMode) updateSettings({ tvMode: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ---------- Raccourcis clavier + navigation TV ---------- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -1071,7 +999,6 @@ export default function App() {
         }
       }
 
-      // Navigation spatiale (mode TV / pavé directionnel)
       if (
         settings.tvMode &&
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) &&
@@ -1153,7 +1080,6 @@ export default function App() {
     el.focus({ preventScroll: false });
   };
 
-  /* ---------- Rendu du contenu ---------- */
   const renderContent = () => {
     if (!activeTab) return <div className="native-placeholder">Chargement…</div>;
     const url = activeTab.url;
@@ -1199,14 +1125,12 @@ export default function App() {
       );
     }
 
-    // Repli navigateur web classique : iframe (limitée par X-Frame-Options de certains sites)
     return (
       <>
         <iframe
           key={`${activeTab.id}::${iframeNonces[activeTab.id] ?? 0}`}
           className="content-frame"
           src={url}
-          title={activeTab.title || url}
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
           referrerPolicy="no-referrer-when-downgrade"
@@ -1224,12 +1148,10 @@ export default function App() {
     );
   };
 
-  const isSecure = activeTab?.url.startsWith('https://');
   const activeDownloads = downloads.filter((d) => d.state === 'progressing').length;
 
   return (
     <div className={`app ${chromeVisible ? '' : 'chrome-hidden-app'}`}>
-      {/* Barre d'onglets */}
       <div className="tabs-bar">
         {tabs.map((tab) => (
           <div
@@ -1237,7 +1159,6 @@ export default function App() {
             className={`tab ${tab.id === activeTab?.id ? 'active' : ''}`}
             data-tv-focus
             onClick={() => setActiveTabId(tab.id)}
-            title={tab.title || tab.url}
           >
             {tab.loading ? (
               <Loader2 size={15} className="tab-spinner" />
@@ -1273,21 +1194,18 @@ export default function App() {
           className="new-tab-btn"
           data-tv-focus
           onClick={() => void openInTab(HOME_URL)}
-          title="Nouvel onglet (Ctrl+T)"
           aria-label="Nouvel onglet"
         >
           <Plus size={19} />
         </button>
       </div>
 
-      {/* Barre d'adresse */}
       <div className="toolbar">
         <button
           className="icon-btn tool-desktop"
           data-tv-focus
           onClick={goBack}
           disabled={!activeTab?.canGoBack}
-          title="Retour"
           aria-label="Retour"
         >
           <ChevronLeft size={21} />
@@ -1297,7 +1215,6 @@ export default function App() {
           data-tv-focus
           onClick={goForward}
           disabled={!activeTab?.canGoForward}
-          title="Suivant"
           aria-label="Suivant"
         >
           <ChevronRight size={21} />
@@ -1306,7 +1223,6 @@ export default function App() {
           className="icon-btn tool-desktop"
           data-tv-focus
           onClick={reloadActive}
-          title="Rafraîchir"
           aria-label="Rafraîchir"
         >
           {activeTab?.loading ? <X size={19} /> : <RefreshCw size={18} />}
@@ -1316,7 +1232,6 @@ export default function App() {
           className="icon-btn"
           data-tv-focus
           onClick={() => void openInTab(HOME_URL)}
-          title="Accueil ROOST"
           aria-label="Accueil"
         >
           <Home size={20} />
@@ -1327,18 +1242,14 @@ export default function App() {
           onSubmit={(e) => {
             e.preventDefault();
             setAddressEditing(false);
-            addressRef.current?.blur(); // referme le clavier mobile
+            addressRef.current?.blur();
             void navigateActive(addressDraft);
           }}
         >
-          <span className="lock-icon">
-            {isSecure ? <Lock size={15} /> : <Unlock size={15} />}
-          </span>
           <input
             ref={addressRef}
             className="address-input"
             value={addressDraft}
-            placeholder="Rechercher ou saisir l'URL"
             onChange={(e) => {
               setAddressDraft(e.target.value);
               setAddressEditing(true);
@@ -1349,15 +1260,10 @@ export default function App() {
                 setAddressDraft(activeTab.url);
               }
               requestAnimationFrame(() => e.currentTarget.select());
-              // Sur Android, la sélection programmatique est souvent perdue
-              // quand le clavier s'ouvre : on la répète après ce délai pour
-              // que taper remplace l'adresse au lieu de l'allonger caractère
-              // par caractère.
               window.setTimeout(() => {
                 try {
                   e.currentTarget.select();
                 } catch {
-                  /* ignore */
                 }
               }, 80);
             }}
@@ -1370,7 +1276,6 @@ export default function App() {
               className="icon-btn hide-mobile"
               style={{ width: 30, height: 30 }}
               onClick={toggleBookmark}
-              title={isBookmarked ? 'Retirer des signets' : 'Ajouter aux signets'}
               aria-label="Signet"
             >
               <Star size={17} fill={isBookmarked ? 'currentColor' : 'none'} />
@@ -1382,7 +1287,6 @@ export default function App() {
           className="icon-btn tabs-count-btn"
           data-tv-focus
           onClick={() => setPanel('tabs')}
-          title="Onglets ouverts"
           aria-label="Afficher les onglets ouverts"
         >
           <span className="tabs-count-badge">{tabs.length}</span>
@@ -1392,7 +1296,6 @@ export default function App() {
           className="icon-btn"
           data-tv-focus
           onClick={() => void openInTab(HOME_URL)}
-          title="Nouvel onglet"
           aria-label="Nouvel onglet"
         >
           <Plus size={21} />
@@ -1402,7 +1305,6 @@ export default function App() {
           className={`icon-btn vpn-btn ${tunnelStatus.connected ? 'on' : ''}`}
           data-tv-focus
           onClick={() => setVpnOpen((v) => !v)}
-          title="VPN privé"
           aria-label="VPN privé"
         >
           {tunnelStatus.connected ? <ShieldCheck size={20} /> : <Shield size={20} />}
@@ -1412,7 +1314,6 @@ export default function App() {
           className="icon-btn"
           data-tv-focus
           onClick={() => setPanel('menu')}
-          title="Menu"
           aria-label="Menu"
         >
           <MoreVertical size={21} />
@@ -1434,29 +1335,11 @@ export default function App() {
         />
       )}
 
-      {/* Contenu */}
       <div className="content-area" ref={contentRef}>
         {renderContent()}
       </div>
 
-      {settings.tvMode && (
-        <div className="tv-hint-bar">
-          <span>
-            <kbd>↑↓←→</kbd> Naviguer
-          </span>
-          <span>
-            <kbd>OK / Entrée</kbd> Valider
-          </span>
-          <span>
-            <kbd>Retour</kbd> Page précédente
-          </span>
-          <span>
-            <kbd>Lecture</kbd> Play / Pause
-          </span>
-        </div>
-      )}
 
-      {/* Panneaux */}
       {panel === 'menu' && (
         <MenuSheet
           canGoBack={!!activeTab?.canGoBack}
@@ -1575,7 +1458,6 @@ export default function App() {
   );
 }
 
-/* ================= Page d'accueil ================= */
 
 function HomePage(props: {
   onOpen: (url: string) => void;
@@ -1583,7 +1465,6 @@ function HomePage(props: {
   history: HistoryEntry[];
   bookmarks: BookmarkType[];
 }) {
-  // Rien n'a jamais été entré : juste le wordmark centré, comme la capture.
   if (props.history.length === 0 && props.bookmarks.length === 0) {
     return (
       <div className="home-empty">
@@ -1592,7 +1473,6 @@ function HomePage(props: {
     );
   }
 
-  // Raccourcis automatiques : signets épinglés, puis sites fréquents visités.
   const bookmarkUrls = new Set(props.bookmarks.map((b) => b.url));
   const tiles: Array<{ key: string; url: string; favicon?: string; label: string }> = [
     ...props.bookmarks.map((b) => ({
@@ -1606,7 +1486,6 @@ function HomePage(props: {
       .map((f) => ({ key: `freq-${f.host}`, url: f.url, favicon: f.favicon, label: f.host }))
   ].slice(0, 10);
 
-  // Visites récentes : 6 entrées au total, groupes conservés.
   let remaining = 6;
   const recentGroups = groupHistory(props.history)
     .map((g) => {
@@ -1621,7 +1500,7 @@ function HomePage(props: {
       <div className="home-section" style={{ marginTop: 0 }}>
         <div className="home-toprow">
           <span className="section-label">RACCOURCIS</span>
-          <span className="wordmark">ROOST</span>
+          <img className="wordmark-logo" src="/logo.png" alt="ROOST" />
         </div>
         <div className="dash-grid">
           {tiles.map((t) => (
@@ -1630,7 +1509,6 @@ function HomePage(props: {
                 className="dash-tile"
                 data-tv-focus
                 onClick={() => props.onOpen(t.url)}
-                title={t.url}
               >
                 <SiteAvatar url={t.url} favicon={t.favicon} size={44} round={false} />
               </button>
@@ -1674,7 +1552,6 @@ function HomePage(props: {
   );
 }
 
-/* ================= Panneaux ================= */
 
 function Toggle({
   on,
@@ -1696,17 +1573,6 @@ function Toggle({
   );
 }
 
-/** Libellé de la version installée (pour le panneau Diagnostic). */
-function roostBuildLabel(): string {
-  const envBuild = Number((import.meta as any).env?.VITE_ROOST_BUILD);
-  if (getElectronBridge()) {
-    return envBuild > 0 ? `desktop-test-${envBuild}` : 'desktop (build intégré)';
-  }
-  if (isNativePlatform()) {
-    return envBuild > 0 ? `android-test-${envBuild}` : 'android (build intégré)';
-  }
-  return 'version web';
-}
 
 interface SettingRowProps {
   title: string;
@@ -1750,12 +1616,12 @@ function PanelHeader(props: { title: string; onBack: () => void; onMenu?: () => 
   );
 }
 
-const TUNNEL_MODES: Array<{ mode: TunnelMode; label: string; desc: string }> = [
-  { mode: 'off', label: 'Désactivé', desc: 'Connexion directe.' },
-  { mode: 'wireguard', label: 'VPN privé WireGuard', desc: "Votre serveur, votre configuration .conf." },
-  { mode: 'http', label: 'Proxy HTTP', desc: 'Proxy HTTP / HTTPS.' },
-  { mode: 'socks5', label: 'SOCKS5', desc: 'Proxy SOCKS5.' },
-  { mode: 'relay', label: 'Relais ROOST', desc: 'Relais auto-hébergé.' }
+const TUNNEL_MODES: Array<{ mode: TunnelMode; label: string }> = [
+  { mode: 'off', label: 'Désactivé' },
+  { mode: 'wireguard', label: 'VPN privé WireGuard' },
+  { mode: 'http', label: 'Proxy HTTP' },
+  { mode: 'socks5', label: 'SOCKS5' },
+  { mode: 'relay', label: 'Relais ROOST' }
 ];
 
 function SettingsPanel(props: {
@@ -1777,7 +1643,6 @@ function SettingsPanel(props: {
         nativeLog = res.log || '';
       }
     } catch {
-      /* ignore */
     }
     jlog('journal de diagnostic généré depuis les réglages');
     setDiagText(
@@ -1809,7 +1674,6 @@ function SettingsPanel(props: {
           </div>
           <SettingRow
             title="Mode TV"
-            desc="Interface adaptée aux télécommandes (Android TV)."
             on={settings.tvMode}
             onToggle={() => onChange({ tvMode: !settings.tvMode })}
           />
@@ -1819,19 +1683,16 @@ function SettingsPanel(props: {
           <h3>Lecture</h3>
           <SettingRow
             title="Lecture automatique"
-            desc="Lire les médias dès l'ouverture."
             on={settings.autoplay}
             onToggle={() => onChange({ autoplay: !settings.autoplay })}
           />
           <SettingRow
             title="Garder l'écran allumé"
-            desc="Empêcher la mise en veille pendant la lecture."
             on={settings.keepAwake}
             onToggle={() => onChange({ keepAwake: !settings.keepAwake })}
           />
           <SettingRow
             title="Reconnexion automatique"
-            desc="Relancer la lecture après une coupure."
             on={settings.autoReconnect}
             onToggle={() => onChange({ autoReconnect: !settings.autoReconnect })}
           />
@@ -1841,25 +1702,21 @@ function SettingsPanel(props: {
           <h3>Navigateur</h3>
           <SettingRow
             title="Contenu mixte autorisé"
-            desc="Ressources HTTP dans les pages HTTPS."
             on={settings.allowMixedContent}
             onToggle={() => onChange({ allowMixedContent: !settings.allowMixedContent })}
           />
           <SettingRow
             title="En-têtes CSP / X-Frame-Options"
-            desc="Permet l'affichage des lecteurs tiers."
             on={settings.stripCsp}
             onToggle={() => onChange({ stripCsp: !settings.stripCsp })}
           />
           <SettingRow
             title="Injection CORS"
-            desc="Débloquer les appels médias entre sites."
             on={settings.injectCors}
             onToggle={() => onChange({ injectCors: !settings.injectCors })}
           />
           <SettingRow
             title="Ignorer les erreurs de certificat"
-            desc="Certificats invalides des serveurs de flux."
             on={settings.ignoreCertificateErrors}
             onToggle={() =>
               onChange({ ignoreCertificateErrors: !settings.ignoreCertificateErrors })
@@ -1867,7 +1724,6 @@ function SettingsPanel(props: {
           />
           <SettingRow
             title="Bloquer les publicités"
-            desc="Filtrer les domaines publicitaires connus."
             on={settings.blockAds}
             onToggle={() => onChange({ blockAds: !settings.blockAds })}
           />
@@ -1884,7 +1740,6 @@ function SettingsPanel(props: {
                 onClick={() => onChange({ tunnel: { ...t, mode: m.mode } })}
               >
                 {m.label}
-                <small>{m.desc}</small>
               </button>
             ))}
           </div>
@@ -1898,7 +1753,6 @@ function SettingsPanel(props: {
                 id="tunnel-host"
                 className="text-input"
                 value={t.host}
-                placeholder={t.mode === 'relay' ? 'mon-relais.exemple.com' : '127.0.0.1 ou proxy.exemple.com'}
                 onChange={(e) => onChange({ tunnel: { ...t, host: e.target.value } })}
                 data-tv-focus
               />
@@ -1930,7 +1784,6 @@ function SettingsPanel(props: {
                       className="text-input"
                       type="password"
                       value={t.key ?? ''}
-                      placeholder="ROOST_RELAY_TOKEN"
                       onChange={(e) => onChange({ tunnel: { ...t, key: e.target.value } })}
                       data-tv-focus
                     />
@@ -1939,7 +1792,7 @@ function SettingsPanel(props: {
               </div>
               {t.mode === 'relay' && (
                 <SettingRow
-                  title="Connexion chiffrée TLS (wss://)"
+                  title="TLS"
                   on={Boolean(t.tls)}
                   onToggle={() => onChange({ tunnel: { ...t, tls: !t.tls } })}
                 />
@@ -1961,7 +1814,6 @@ function SettingsPanel(props: {
                 id="wg-config"
                 className="text-area"
                 value={t.wireguardConfig ?? ''}
-                placeholder={'[Interface]\nPrivateKey = …\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.exemple.com:51820\nAllowedIPs = 0.0.0.0/0'}
                 onChange={(e) =>
                   onChange({ tunnel: { ...t, wireguardConfig: e.target.value } })
                 }
@@ -1998,7 +1850,6 @@ function SettingsPanel(props: {
             id="ua"
             className="text-input"
             value={settings.userAgent}
-            placeholder="Mozilla/5.0 …"
             onChange={(e) => onChange({ userAgent: e.target.value })}
             data-tv-focus
           />
@@ -2019,15 +1870,6 @@ function SettingsPanel(props: {
 
         <div className="setting-group">
           <h3>Diagnostic</h3>
-          <div className="setting-desc" style={{ marginBottom: 8 }}>
-            Version installée : <strong>{roostBuildLabel()}</strong>
-            {' — moteur : '}
-            {getElectronBridge()
-              ? 'Electron (desktop)'
-              : isNativePlatform()
-                ? 'Android'
-                : 'Web'}
-          </div>
           <button className="mini-btn" onClick={() => void loadDiagnostic()} data-tv-focus>
             Générer le journal
           </button>
@@ -2048,7 +1890,6 @@ function SettingsPanel(props: {
                   try {
                     void navigator.clipboard?.writeText(diagText);
                   } catch {
-                    /* ignore */
                   }
                 }}
               >
@@ -2286,7 +2127,6 @@ function TabsPanel(props: {
               className="tab-preview"
               data-tv-focus
               onClick={() => props.onActivate(t.id)}
-              title={t.title || t.url}
             >
               {isInternal(t.url) ? (
                 <span className="tab-preview-word">ROOST</span>
@@ -2399,7 +2239,6 @@ function VpnPopover(props: {
   const endpoint =
     props.tunnel.wireguardConfig?.match(/Endpoint\s*=\s*([^\r\n]+)/i)?.[1]?.trim() ||
     (props.tunnel.host ? `${props.tunnel.host}:${props.tunnel.port}` : undefined);
-  const configured = Boolean(props.tunnel.wireguardConfig?.trim()) || props.tunnel.mode !== 'off';
   return (
     <div className="vpn-wrap">
       <div className="vpn-backdrop" onClick={props.onClose} />
@@ -2454,12 +2293,6 @@ function VpnPopover(props: {
             <Toggle on={connected} onToggle={props.onToggle} label="VPN système" />
           </span>
         </div>
-        {!configured && (
-          <p className="vpn-note">
-            ROOST ne fournit pas de serveur : importez la configuration WireGuard de
-            votre propre serveur dans les paramètres.
-          </p>
-        )}
       </div>
     </div>
   );

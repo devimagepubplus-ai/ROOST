@@ -233,11 +233,6 @@ textarea {
   box-shadow: 0 0 0 3px rgba(34, 200, 229, 0.2);
 }
 
-.address-wrap .lock-icon {
-  color: var(--green);
-  display: flex;
-  flex-shrink: 0;
-}
 
 .address-input {
   flex: 1;
@@ -931,18 +926,7 @@ textarea {
   font-weight: 600;
 }
 
-.setting-group .setting-desc {
-  color: var(--text-dim);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
 
-.setting-row .setting-desc {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-top: 2px;
-  line-height: 1.45;
-}
 
 .toggle {
   position: relative;
@@ -1172,30 +1156,7 @@ body.tv-mode .home-hero h1 {
   height: 56px;
 }
 
-.tv-hint-bar {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  justify-content: center;
-  padding: 8px 12px;
-  background: var(--bg-2);
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-  color: var(--text-dim);
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
 
-.tv-hint-bar kbd {
-  background: var(--bg-3);
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: 6px;
-  padding: 2px 8px;
-  font-family: inherit;
-  color: var(--text);
-  font-size: 12px;
-}
 
 /* ---------- Animations ---------- */
 @keyframes spin {
@@ -1603,6 +1564,13 @@ body.tv-mode .home-hero h1 {
   color: #5b6270;
 }
 
+.wordmark-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: contain;
+}
+
 .dash-grid {
   display: flex;
   flex-wrap: wrap;
@@ -1735,9 +1703,6 @@ body.tv-mode .home-hero h1 {
   .address-wrap {
     background: #22252e;
     border-color: transparent;
-  }
-  .address-wrap .lock-icon {
-    color: var(--text-dim);
   }
   .tunnel-pill {
     background: #22252e;
@@ -2341,12 +2306,6 @@ button.vpn-row:hover {
   flex-shrink: 0;
 }
 
-.vpn-note {
-  font-size: 12px;
-  color: var(--text-dim);
-  line-height: 1.5;
-  margin: 4px 2px 10px;
-}
 
 @media (max-width: 720px) {
   .tool-desktop,
@@ -2388,9 +2347,6 @@ button.vpn-row:hover {
     border-color: transparent;
     height: 44px;
     border-radius: 24px;
-  }
-  .address-wrap .lock-icon {
-    display: none;
   }
   .address-input {
     font-size: 16px;
@@ -2488,13 +2444,6 @@ body {
   opacity: 0;
 }
 
-.tv-hint-bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 35;
-}
 
 /* Sous la barre visible, les contrôles du lecteur intégré restent accessibles */
 .app:not(.chrome-hidden-app) .player-topbar {
@@ -2547,24 +2496,6 @@ body {
 /* ---------- Bannière de mise à jour (ligne dédiée dans la barre) ---------- */
 .toolbar {
   flex-wrap: wrap;
-}
-.update-banner {
-  flex: 1 1 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 2px 2px;
-  font-size: 13px;
-  color: var(--text);
-}
-.update-banner-icon {
-  color: var(--accent);
-  flex: none;
-}
-.update-banner-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .update-btn {
   margin-left: auto;

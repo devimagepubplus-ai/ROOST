@@ -65,11 +65,9 @@ let currentTunnelStatus: TunnelStatus = {
   detail: 'Tunnel désactivé'
 };
 let relayProxy: RelayLocalProxy | null = null;
-/** Vues privées par identifiant d'onglet (navigation privée). */
 const viewPrivate = new Map<string, boolean>();
 const PRELOAD_PATH = path.join(__dirname, 'preload.js');
 function logRoost(...args: unknown[]): void {
-  console.log('[roost]', ...args);
 }
 
 function loadSettings(): BrowserSettings {
@@ -84,7 +82,6 @@ function loadSettings(): BrowserSettings {
       };
     }
   } catch {
-    /* valeurs par défaut */
   }
   return { ...DEFAULT_SETTINGS, tunnel: { ...DEFAULT_SETTINGS.tunnel } };
 }
@@ -95,7 +92,6 @@ function saveSettings(): void {
       fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
     }
   } catch {
-    /* ignore */
   }
 }
 
@@ -110,7 +106,6 @@ function updateTunnelStatus(status: TunnelStatus): void {
   send('roost://tunnel-status', status);
 }
 
-/* ===================== Proxy local vers le relais ROOST ===================== */
 
 interface PendingHttp {
   res: http.ServerResponse;
@@ -158,7 +153,6 @@ class RelayLocalProxy {
     try {
       this.ws?.close();
     } catch {
-      /* ignore */
     }
     this.ws = null;
     for (const p of this.pending.values()) {
@@ -166,7 +160,6 @@ class RelayLocalProxy {
       try {
         p.res.destroy();
       } catch {
-        /* ignore */
       }
     }
     this.pending.clear();
@@ -174,14 +167,12 @@ class RelayLocalProxy {
       try {
         t.socket.destroy();
       } catch {
-        /* ignore */
       }
     }
     this.tunnels.clear();
     try {
       this.server?.close();
     } catch {
-      /* ignore */
     }
     this.server = null;
   }
@@ -299,7 +290,6 @@ class RelayLocalProxy {
           try {
             t.socket.destroy();
           } catch {
-            /* ignore */
           }
         }
         break;
@@ -312,7 +302,6 @@ class RelayLocalProxy {
             try {
               t.socket.destroy();
             } catch {
-              /* ignore */
             }
           }
         }
@@ -368,7 +357,6 @@ class RelayLocalProxy {
       try {
         res.destroy();
       } catch {
-        /* ignore */
       }
     });
   }
@@ -424,25 +412,14 @@ class RelayLocalProxy {
   }
 }
 
-/* ===================== Configuration de session ===================== */
 
 const PRIVATE_PARTITION = 'roost-private';
 const configuredSessions = new Set<Session>();
 
-/**
- * Session de navigation privée : partition NON persistante, donc entièrement
- * en mémoire (cookies/cache effacés à la fermeture de l'application).
- */
 function privateSession(): Session {
   return session.fromPartition(PRIVATE_PARTITION);
 }
 
-/**
- * Politique de certificats. Attention : dans Electron, callback(0) accepte
- * le certificat et callback(-2) le REJETTE (documenté dans electron.d.ts).
- * Par défaut on ne touche donc à rien (vérification système normale) ; si
- * l'utilisateur demande d'ignorer les erreurs, on accepte tout.
- */
 function applyCertificatePolicy(ses: Session): void {
   if (settings.ignoreCertificateErrors) {
     ses.setCertificateVerifyProc((_request, callback) => callback(0));
@@ -571,7 +548,6 @@ function configureSession(): void {
   configureOneSession(privateSession());
 }
 
-/** Applique la même règle de proxy aux sessions normale et privée. */
 async function proxyBoth(config: Parameters<Session['setProxy']>[0]): Promise<void> {
   await Promise.all([
     session.defaultSession.setProxy(config).catch(() => undefined),
@@ -715,17 +691,9 @@ async function applyWireGuardDesktop(): Promise<void> {
       });
     });
   });
-  // Le trafic passe au niveau système : aucun proxy à définir dans Electron.
   await proxyBoth({ mode: 'direct' });
 }
 
-/**
- * Mises à jour automatiques (aucune demande à l'utilisateur) : à chaque
- * lancement, l'app compare sa version à la dernière publiée ; si une version
- * plus récente existe, elle se télécharge puis s'installe toute seule
- * (redémarrage automatique après le téléchargement).
- * Désactivable avec ROOST_DISABLE_AUTOUPDATE=1 (tests fumée en CI).
- */
 function initAutoUpdate(): void {
   if (!app.isPackaged) return;
   if (process.env.ROOST_DISABLE_AUTOUPDATE) return;
@@ -748,7 +716,6 @@ function initAutoUpdate(): void {
       try {
         autoUpdater.quitAndInstall();
       } catch {
-        /* ignore */
       }
     }, 10000);
   });
@@ -774,7 +741,6 @@ function applyKeepAwake(): void {
   }
 }
 
-/* ===================== Onglets (BrowserView) ===================== */
 
 function tabInfo(id: string): RoostTab | null {
   const view = views.get(id);
@@ -922,7 +888,6 @@ function recreateAllViews(): void {
     try {
       view.webContents.close();
     } catch {
-      /* ignore */
     }
   }
   views.clear();
@@ -934,7 +899,6 @@ function recreateAllViews(): void {
   }
 }
 
-/* ===================== Fenêtre principale ===================== */
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -1035,8 +999,6 @@ function registerIpc(): void {
   ipcMain.handle(
     'roost:create-tab',
     (_e, id: string, url: string, isPrivate?: boolean) => {
-      // Toujours enregistrer le mode privé, même pour un départ sur l'accueil
-      // interne (la vue sera créée à la première vraie navigation).
       viewPrivate.set(id, isPrivate === true);
       if (!url.startsWith('roost://')) createView(id, url, isPrivate === true);
     }
@@ -1076,7 +1038,6 @@ function registerIpc(): void {
       try {
         view.webContents.close();
       } catch {
-        /* ignore */
       }
     }
   });
@@ -1107,7 +1068,6 @@ function registerIpc(): void {
   });
 }
 
-/* ===================== Démarrage ===================== */
 
 app.whenReady().then(async () => {
   settingsPath = path.join(app.getPath('userData'), 'roost-settings.json');

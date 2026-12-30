@@ -14,7 +14,6 @@ export interface ViewBounds {
   height: number;
 }
 
-/** Pont natif exposé par Electron (preload) — voir apps/desktop/src/preload.ts */
 export interface ElectronBridge {
   platform: 'electron';
   getSettings(): Promise<BrowserSettings>;
@@ -38,7 +37,6 @@ export interface ElectronBridge {
   onFullscreenExit(cb: () => void): () => void;
 }
 
-/** Interface du plugin Kotlin RoostNative (Android / Android TV). */
 interface RoostNativePlugin {
   configureWebView(options: {
     mixedContent: boolean;
@@ -68,7 +66,6 @@ interface RoostNativePlugin {
   tabReload(options: { id: string }): Promise<{ ok: boolean }>;
   tabStop(options: { id: string }): Promise<{ ok: boolean }>;
   downloadUrl(options: { url: string }): Promise<{ ok: boolean }>;
-  /** Mise à jour automatique : télécharge l'APK puis ouvre l'installeur système. */
   downloadAndInstall(options: { url: string }): Promise<{ ok: boolean; error?: string }>;
   getDiagnosticLog(): Promise<{ log: string }>;
   addListener(
@@ -118,7 +115,6 @@ export function isNativePlatform(): boolean {
   return Capacitor.isNativePlatform();
 }
 
-/** Applique les réglages du navigateur au moteur natif (Android). */
 export async function applySettingsToNative(settings: BrowserSettings): Promise<TunnelStatus | null> {
   if (!nativePlugin) return null;
   await nativePlugin.configureWebView({
