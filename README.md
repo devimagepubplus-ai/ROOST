@@ -81,7 +81,23 @@ npm run dev:web                     # terminal 1 (Vite sur :5173)
 ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # terminal 2
 ```
 
-### Android / Android TV (Capacitor)
+### Android / Android TV — APK de test téléchargeable
+
+Un APK de test (debug) est publié automatiquement à chaque release CI :
+
+- **Téléchargement direct** : https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-11/ROOST-Browser-debug.apk
+- **Page de la release** : https://github.com/devimagepubplus-ai/ROOST/releases/tag/android-test-11
+
+> Le dépôt est privé : ouvrez ces liens connecté avec le compte GitHub propriétaire.
+> Sur le téléphone : autorisez « Installer depuis des sources inconnues » pour le
+> navigateur/carrier utilisé, puis ouvrez l’APK. Sur Android TV : envoyez
+> l’APK via `adb install ROOST-Browser-debug.apk` ou une clé USB.
+
+Le workflow `.github/workflows/build-android.yml` compile l’APK sur GitHub
+Actions (JDK 17, SDK Android 34) ; un push dont le message contient
+`[release-android]` publie une nouvelle release `android-test-<n>`.
+
+### Android / Android TV (Capacitor) — compilation locale
 
 Prérequis : Android Studio (SDK 34) ou le SDK Android + JDK 17.
 
