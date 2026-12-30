@@ -1,13 +1,13 @@
 :root {
-  --bg: #0b0e17;
-  --bg-2: #111627;
-  --bg-3: #1a2138;
-  --panel: #151b2e;
-  --border: #26304d;
+  --bg: #121419;
+  --bg-2: #171a20;
+  --bg-3: #23262f;
+  --panel: #1e2129;
+  --border: #272b35;
   --text: #e8ecf6;
-  --text-dim: #93a0bd;
-  --accent: #4f7cff;
-  --accent-2: #8b5cf6;
+  --text-dim: #8f97a8;
+  --accent: #22c8e5;
+  --accent-2: #22c8e5;
   --green: #2fbf71;
   --red: #ef5350;
   --radius: 12px;
@@ -57,7 +57,7 @@ textarea {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2b3654;
+  background: #2e323d;
   border-radius: 6px;
 }
 ::-webkit-scrollbar-track {
@@ -77,7 +77,7 @@ textarea {
   align-items: flex-end;
   gap: 4px;
   padding: 6px 8px 0 8px;
-  background: linear-gradient(180deg, #0d1220, var(--bg-2));
+  background: linear-gradient(180deg, #101218, var(--bg-2));
   border-bottom: 1px solid var(--border);
   min-height: var(--tabs-h);
   overflow-x: auto;
@@ -207,7 +207,7 @@ textarea {
 
 .icon-btn.active-tool {
   color: var(--accent);
-  background: rgba(79, 124, 255, 0.14);
+  background: rgba(34, 200, 229, 0.14);
 }
 
 .address-wrap {
@@ -225,7 +225,7 @@ textarea {
 
 .address-wrap:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(79, 124, 255, 0.2);
+  box-shadow: 0 0 0 3px rgba(34, 200, 229, 0.2);
 }
 
 .address-wrap .lock-icon {
@@ -319,10 +319,7 @@ textarea {
   height: 100%;
   overflow-y: auto;
   padding: 28px 20px 40px;
-  background:
-    radial-gradient(900px 420px at 15% -10%, rgba(79, 124, 255, 0.18), transparent 60%),
-    radial-gradient(800px 400px at 90% 0%, rgba(139, 92, 246, 0.15), transparent 55%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .home-hero {
@@ -530,8 +527,8 @@ textarea {
   letter-spacing: 0.06em;
   padding: 3px 8px;
   border-radius: 8px;
-  background: rgba(79, 124, 255, 0.16);
-  color: #9db9ff;
+  background: rgba(34, 200, 229, 0.16);
+  color: #7dd8ef;
   flex-shrink: 0;
 }
 
@@ -631,8 +628,8 @@ textarea {
 
 .player-kind {
   font-size: 10px;
-  background: rgba(79, 124, 255, 0.25);
-  color: #bcd0ff;
+  background: rgba(34, 200, 229, 0.25);
+  color: #a5e8f7;
   padding: 3px 7px;
   border-radius: 7px;
   font-weight: 700;
@@ -772,7 +769,7 @@ textarea {
   width: 84px;
   height: 84px;
   border-radius: 50%;
-  background: rgba(79, 124, 255, 0.9);
+  background: rgba(34, 200, 229, 0.9);
   color: #fff;
   display: flex;
   align-items: center;
@@ -941,7 +938,7 @@ textarea {
   width: 46px;
   height: 26px;
   border-radius: 14px;
-  background: #2b3654;
+  background: #2e323d;
   flex-shrink: 0;
   transition: background 0.2s;
   margin-top: 2px;
@@ -1037,7 +1034,7 @@ textarea {
 
 .mode-card.selected {
   border-color: var(--accent);
-  background: rgba(79, 124, 255, 0.12);
+  background: rgba(34, 200, 229, 0.12);
 }
 
 .tunnel-status-box {
@@ -1107,7 +1104,7 @@ textarea {
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%);
-  background: #1c2742;
+  background: #22252e;
   border: 1px solid var(--border);
   color: var(--text);
   padding: 11px 20px;
@@ -1155,7 +1152,7 @@ body.tv-mode .home-hero h1 {
 [data-tv-focus].tv-focused {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
-  background: rgba(79, 124, 255, 0.18) !important;
+  background: rgba(34, 200, 229, 0.18) !important;
   color: #fff !important;
 }
 
@@ -1592,7 +1589,7 @@ body.tv-mode .home-hero h1 {
   font-size: 16px;
   font-weight: 800;
   letter-spacing: 0.3em;
-  color: #6b7386;
+  color: #5b6270;
 }
 
 .dash-grid {
@@ -1614,8 +1611,8 @@ body.tv-mode .home-hero h1 {
   width: 80px;
   height: 80px;
   border-radius: 22px;
-  background: #262b38;
-  border: 1px solid #333b50;
+  background: #22242c;
+  border: 1px solid #2b2f3a;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1670,5 +1667,77 @@ body.tv-mode .home-hero h1 {
   }
   .dash-label {
     max-width: 80px;
+  }
+}
+
+/* ---------- Barre supérieure façon VYPN Android (mobile) ---------- */
+.tabs-count-btn {
+  display: none;
+}
+
+.tabs-count-badge {
+  border: 2px solid #cfd4de;
+  border-radius: 8px;
+  padding: 0 6px;
+  min-width: 24px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #eceef2;
+  line-height: 1.5;
+}
+
+.recent-card {
+  border-radius: 24px;
+}
+
+.recent-card .row-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.recent-card .row-sub {
+  font-size: 13px;
+}
+
+.tab-active-row {
+  background: rgba(34, 200, 229, 0.1);
+}
+
+@media (max-width: 720px) {
+  .tabs-bar {
+    display: none;
+  }
+  body.tv-mode .tabs-bar {
+    display: flex;
+  }
+  .tabs-count-btn {
+    display: flex;
+  }
+  .toolbar .icon-btn {
+    background: #22252e;
+    border-radius: 50%;
+  }
+  .toolbar .icon-btn:hover {
+    background: #2b2f3a;
+  }
+  .address-wrap {
+    background: #22252e;
+    border-color: transparent;
+  }
+  .address-wrap .lock-icon {
+    color: var(--text-dim);
+  }
+  .tunnel-pill {
+    background: #22252e;
+    border-color: transparent;
+    border-radius: 50%;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+  .tunnel-pill.on {
+    background: rgba(47, 191, 113, 0.18);
   }
 }

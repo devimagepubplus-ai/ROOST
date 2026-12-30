@@ -95,7 +95,7 @@ function SiteAvatar(props: {
   const [imgError, setImgError] = useState(false);
   const host = hostOf(props.url);
   const letter = (host.charAt(0) || '?').toUpperCase();
-  const radius = round ? '50%' : '12px';
+  const radius = round ? '50%' : '15px';
   if (props.favicon && !imgError) {
     return (
       <img
@@ -254,7 +254,7 @@ function makeHomeTab(): RoostTab {
   };
 }
 
-type Panel = 'settings' | 'streams' | 'downloads' | 'history' | null;
+type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'tabs' | null;
 
 export default function App() {
   const electronRef = useRef<ElectronBridge | null>(getElectronBridge());
@@ -1006,6 +1006,16 @@ export default function App() {
         </form>
 
         <button
+          className="icon-btn tabs-count-btn"
+          data-tv-focus
+          onClick={() => setPanel('tabs')}
+          title="Onglets"
+          aria-label="Afficher les onglets"
+        >
+          <span className="tabs-count-badge">{tabs.length}</span>
+        </button>
+
+        <button
           className={`tunnel-pill ${tunnelStatus.connected ? 'on' : ''} ${
             settings.tunnel.mode !== 'off' && !tunnelStatus.connected ? 'connecting' : ''
           }`}
@@ -1108,6 +1118,22 @@ export default function App() {
         <>
           <div className="drawer-backdrop" onClick={() => setPanel(null)} />
           <aside className="drawer" role="dialog" aria-label={panel}>
+            {panel === 'tabs' && (
+              <TabsPanel
+                tabs={tabs}
+                activeTabId={activeTab?.id ?? ''}
+                onActivate={(id) => {
+                  setActiveTabId(id);
+                  setPanel(null);
+                }}
+                onCloseTab={(id) => void closeTab(id)}
+                onNewTab={() => {
+                  void openInTab(HOME_URL);
+                  setPanel(null);
+                }}
+                onClose={() => setPanel(null)}
+              />
+            )}
             {panel === 'settings' && (
               <SettingsPanel
                 settings={settings}
@@ -1289,7 +1315,7 @@ function HomePage(props: {
                     data-tv-focus
                     onClick={() => props.onOpen(h.url)}
                   >
-                    <SiteAvatar url={h.url} favicon={h.favicon} size={44} round={false} />
+                    <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
                     <span className="row-main">
                       <span className="row-title">{h.title || hostOf(h.url)}</span>
                       <br />
@@ -1771,6 +1797,78 @@ function DownloadsPanel(props: { downloads: DownloadItem[]; onClose: () => void 
   );
 }
 
+function TabsPanel(props: {
+  tabs: RoostTab[];
+  activeTabId: string;
+  onActivate: (id: string) => void;
+  onCloseTab: (id: string) => void;
+  onNewTab: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <div className="drawer-header">
+        <h2>Onglets ({props.tabs.length})</h2>
+        <button className="icon-btn" onClick={props.onClose} data-tv-focus aria-label="Fermer">
+          <X size={20} />
+        </button>
+      </div>
+      <div className="drawer-body">
+        <div className="list-panel recent-card">
+          {props.tabs.map((t) => (
+            <div
+              key={t.id}
+              className={`list-row ${t.id === props.activeTabId ? 'tab-active-row' : ''}`}
+            >
+              <button
+                className="row-main"
+                style={{ textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12 }}
+                data-tv-focus
+                onClick={() => props.onActivate(t.id)}
+              >
+                {t.favicon ? (
+                  <img
+                    className="site-avatar-img"
+                    src={t.favicon}
+                    alt=""
+                    style={{ width: 40, height: 40, borderRadius: 12 }}
+                  />
+                ) : isInternal(t.url) ? (
+                  <Home size={20} />
+                ) : (
+                  <Globe size={20} />
+                )}
+                <span style={{ minWidth: 0 }}>
+                  <span className="row-title">{t.title || t.url}</span>
+                  <br />
+                  <span className="row-sub">{hostOf(t.url)}</span>
+                </span>
+              </button>
+              <button
+                className="icon-btn"
+                style={{ width: 32, height: 32 }}
+                onClick={() => props.onCloseTab(t.id)}
+                aria-label="Fermer l'onglet"
+                data-tv-focus
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          className="primary-btn"
+          style={{ marginTop: 16 }}
+          data-tv-focus
+          onClick={props.onNewTab}
+        >
+          <Plus size={16} /> Nouvel onglet
+        </button>
+      </div>
+    </>
+  );
+}
+
 function HistoryPanel(props: {
   history: HistoryEntry[];
   bookmarks: BookmarkType[];
@@ -1843,7 +1941,7 @@ function HistoryPanel(props: {
                       data-tv-focus
                       onClick={() => props.onOpen(h.url)}
                     >
-                      <SiteAvatar url={h.url} favicon={h.favicon} size={44} round={false} />
+                      <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
                       <span className="row-main">
                         <span className="row-title">{h.title || hostOf(h.url)}</span>
                         <br />
