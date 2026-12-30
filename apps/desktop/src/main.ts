@@ -856,7 +856,11 @@ function createWindow(): BrowserWindow {
   if (devUrl) {
     void win.loadURL(devUrl);
   } else {
-    const indexPath = path.join(__dirname, '..', '..', 'web', 'dist', 'index.html');
+    const candidates = [
+      path.join(__dirname, '..', 'web', 'dist', 'index.html'),
+      path.join(__dirname, '..', '..', 'web', 'dist', 'index.html')
+    ];
+    const indexPath = candidates.find((c) => fs.existsSync(c)) ?? candidates[1];
     void win.loadFile(indexPath);
   }
 

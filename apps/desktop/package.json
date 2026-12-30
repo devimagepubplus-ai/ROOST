@@ -29,11 +29,16 @@
     "productName": "ROOST Browser",
     "files": [
       "dist/**",
-      "../web/dist/**",
-      "package.json"
+      "package.json",
+      {
+        "from": "../web/dist",
+        "to": "web/dist"
+      }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "artifactName": "ROOST-Browser-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -43,13 +48,19 @@
       "createStartMenuShortcut": true
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Network",
       "maintainer": "ROOST"
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "category": "public.app-category.entertainment"
-    }
+    },
+    "electronVersion": "31.7.7"
   }
 }
