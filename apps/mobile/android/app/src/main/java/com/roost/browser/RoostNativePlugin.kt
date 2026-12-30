@@ -326,7 +326,7 @@ class RoostNativePlugin : Plugin() {
 
     private fun doStartWireGuard(call: PluginCall, configText: String) {
         try {
-            val config = Config.from(BufferedReader(StringReader(configText)))
+            val config = Config.parse(BufferedReader(StringReader(configText)))
             val backend = wgBackend ?: GoBackend(context).also { wgBackend = it }
             backend.setTunnel(wgTunnel, Tunnel.State.UP, config)
             wgConnected = true

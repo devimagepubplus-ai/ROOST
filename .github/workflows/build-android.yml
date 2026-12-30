@@ -87,15 +87,14 @@ jobs:
           sed -i "s/com.wireguard.android:tunnel:[0-9.]*/com.wireguard.android:tunnel:$WG_VERSION/" apps/mobile/android/app/build.gradle
           grep -n "wireguard" apps/mobile/android/app/build.gradle
 
-      - name: Diagnostic API (compact)
+      - name: Diagnostic API (compact, suite)
         run: |
           curl -fsSL https://repo.maven.apache.org/maven2/com/wireguard/android/tunnel/1.0.20260102/tunnel-1.0.20260102.aar -o /tmp/tunnel.aar
           mkdir -p /tmp/tunnel && cd /tmp/tunnel && unzip -qo /tmp/tunnel.aar classes.jar
-          for spec in "GB com.wireguard.android.backend.GoBackend" "BE com.wireguard.android.backend.Backend" "CF com.wireguard.config.Config"; do set -- $spec; txt=$(javap -classpath classes.jar $2 2>/dev/null | grep -E "public|protected" | sed 's/^ *//' | paste -sd'|' | cut -c1-430); echo "::notice::$1 $txt"; done
+          for spec in "GB com.wireguard.android.backend.GoBackend" "BE com.wireguard.android.backend.Backend"; do set -- $spec; txt=$(javap -classpath classes.jar $2 2>/dev/null | grep -E "public|protected" | sed 's/^ *//' | paste -sd'|' | cut -c431-900); echo "::notice::$1B $txt"; done
           curl -fsSL https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.12.1/webkit-1.12.1.aar -o /tmp/webkit.aar
           mkdir -p /tmp/webkit && cd /tmp/webkit && unzip -qo /tmp/webkit.aar classes.jar
-          txt=$(javap -classpath classes.jar androidx.webkit.WebViewCompat 2>/dev/null | grep -iE "proxy" | sed 's/^ *//' | paste -sd'|' | cut -c1-430); echo "::notice::WK $txt"
-          txt=$(jar tf classes.jar | grep -iE "proxy" | paste -sd'|' | cut -c1-430); echo "::notice::WKC $txt"
+          txt=$(javap -classpath classes.jar androidx.webkit.ProxyController 2>/dev/null | grep -E "public" | sed 's/^ *//' | paste -sd'|' | cut -c1-700); echo "::notice::PC $txt"
 
       - name: Compiler l’APK debug
         working-directory: apps/mobile/android
