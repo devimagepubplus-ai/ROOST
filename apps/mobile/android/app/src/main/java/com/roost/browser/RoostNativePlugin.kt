@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Environment
 import android.view.View
 import android.view.MotionEvent
@@ -142,6 +144,61 @@ class RoostNativePlugin : Plugin() {
             android.util.Log.w("RoostNative", "configure bridge webview failed", e)
         }
         applyKeepAwakeFlag()
+    }
+
+    override fun handleOnPause() {
+        super.handleOnPause()
+        // Ne pas pauser les WebViews d'onglets : la lecture audio doit
+        // continuer quand l'application passe en arrière-plan.
+        for (tab in tabs.values) {
+            try {
+                tab.webView.onResume()
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+    }
+
+    override fun handleOnResume() {
+        super.handleOnResume()
+        for (tab in tabs.values) {
+            try {
+                tab.webView.onResume()
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+    }
+
+    /* ---------------- Lecture audio en arrière-plan ---------------- */
+
+    private fun startMediaService() {
+        try {
+            val intent = Intent(activity, RoostMediaService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) {
+                activity.startForegroundService(intent)
+            } else {
+                activity.startService(intent)
+            }
+        } catch (e: Exception) {
+            diag("mediaService", "start failed: ${e.message}")
+        }
+    }
+
+    private fun stopMediaService() {
+        try {
+            activity.stopService(Intent(activity, RoostMediaService::class.java))
+        } catch (e: Exception) {
+            diag("mediaService", "stop failed: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun setMediaPlayback(call: PluginCall) {
+        val on = call.getBoolean("on", false) ?: false
+        if (on) startMediaService() else stopMediaService()
+        val ret = JSObject(); ret.put("ok", true)
+        call.resolve(ret)
     }
 
     /* ---------------- Réglages généraux ---------------- */
@@ -601,6 +658,7 @@ class RoostNativePlugin : Plugin() {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
         activity.runOnUiThread {
             val tab = tabs.remove(id)
+            if (tabs.isEmpty()) stopMediaService()
             tab?.let {
                 (it.webView.parent as? ViewGroup)?.removeView(it.webView)
                 it.webView.stopLoading()
@@ -727,6 +785,7 @@ class RoostNativePlugin : Plugin() {
         o.put("kind", kind)
         o.put("detectedAt", now.toDouble())
         notifySafe("streamDetected", o)
+        startMediaService()
     }
 
     private fun tabClient(id: String): WebViewClient {

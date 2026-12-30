@@ -2419,3 +2419,116 @@ body,
 body {
   overscroll-behavior: none;
 }
+
+/* ---------- Barre de navigation en surcouche (aucun décalage du contenu) ---------- */
+.app {
+  position: relative;
+}
+
+.tabs-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 31;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.toolbar {
+  position: absolute;
+  top: var(--tabs-h);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.chrome-hidden-app .tabs-bar {
+  transform: translateY(-110%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chrome-hidden-app .toolbar {
+  transform: translateY(calc(-100% - var(--tabs-h)));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.content-area {
+  position: absolute;
+  inset: 0;
+}
+
+.home-page {
+  padding-top: calc(var(--tabs-h) + var(--toolbar-h) + 24px);
+}
+
+.loading-bar {
+  position: absolute;
+  top: calc(var(--tabs-h) + var(--toolbar-h));
+  left: 0;
+  right: 0;
+  z-index: 32;
+  transition: opacity 0.2s ease;
+}
+
+.chrome-hidden-app .loading-bar {
+  opacity: 0;
+}
+
+.tv-hint-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 35;
+}
+
+/* Sous la barre visible, les contrôles du lecteur intégré restent accessibles */
+.app:not(.chrome-hidden-app) .player-topbar {
+  padding-top: 72px;
+}
+
+/* Titres des listes : une ligne tronquée proprement, jamais sur l'heure */
+.list-row .row-main {
+  display: block;
+  min-width: 0;
+}
+
+.list-row .row-title,
+.list-row .row-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-row .row-sub.time {
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .toolbar {
+    top: 0;
+  }
+  body.tv-mode .toolbar {
+    top: var(--tabs-h);
+  }
+  .chrome-hidden-app .toolbar {
+    transform: translateY(calc(-100% - var(--tabs-h)));
+  }
+  .home-page {
+    padding-top: calc(var(--toolbar-h) + 24px);
+  }
+  body.tv-mode .home-page {
+    padding-top: calc(var(--tabs-h) + var(--toolbar-h) + 24px);
+  }
+  .loading-bar {
+    top: var(--toolbar-h);
+  }
+  body.tv-mode .loading-bar {
+    top: calc(var(--tabs-h) + var(--toolbar-h));
+  }
+}

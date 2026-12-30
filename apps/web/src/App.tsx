@@ -90,6 +90,17 @@ function hostOf(url: string): string {
   }
 }
 
+const SEARCH_HOSTS =
+  /^(www\.)?(google\.[a-z.]+|duckduckgo\.com|bing\.com|ecosia\.org|search\.yahoo\.com|yandex\.[a-z]+)$/i;
+
+function isSearchEngineUrl(url: string): boolean {
+  try {
+    return SEARCH_HOSTS.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 const AVATAR_COLORS = [
   '#e62117', '#0aa0ff', '#9146ff', '#2fbf71', '#f5a623',
   '#ef5350', '#19b7ea', '#8b5cf6', '#ff5500', '#0ea5a4'
@@ -181,6 +192,7 @@ function frequentSites(
   const map = new Map<string, { host: string; url: string; favicon?: string; count: number }>();
   for (const e of history) {
     if (e.url.startsWith('roost://')) continue;
+    if (isSearchEngineUrl(e.url)) continue;
     const host = hostOf(e.url);
     if (!host) continue;
     const cur = map.get(host);
@@ -263,6 +275,27 @@ function playerParams(url: string): { stream: string; kind?: MediaKind; title?: 
   };
 }
 
+function loadInitialTabs(): RoostTab[] {
+  const saved = loadJson<Array<Partial<RoostTab>>>('roost.tabs', []);
+  const valid = (Array.isArray(saved) ? saved : [])
+    .filter(
+      (t) =>
+        t &&
+        typeof t.id === 'string' &&
+        typeof t.url === 'string' &&
+        (t.url as string).length > 0
+    )
+    .map((t) => ({
+      id: t.id as string,
+      url: t.url as string,
+      title: typeof t.title === 'string' && t.title ? (t.title as string) : 'ROOST',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false
+    }));
+  return valid.length > 0 ? valid : [makeHomeTab()];
+}
+
 function makeHomeTab(): RoostTab {
   return {
     id: uid('tab'),
@@ -282,8 +315,10 @@ export default function App() {
   const addressRef = useRef<HTMLInputElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
-  const [tabs, setTabs] = useState<RoostTab[]>(() => [makeHomeTab()]);
-  const [activeTabId, setActiveTabId] = useState<string>('');
+  const [tabs, setTabs] = useState<RoostTab[]>(loadInitialTabs);
+  const [activeTabId, setActiveTabId] = useState<string>(() =>
+    loadJson<string>('roost.activeTabId', '')
+  );
   const [addressDraft, setAddressDraft] = useState('');
   const [addressEditing, setAddressEditing] = useState(false);
   const [settings, setSettings] = useState<BrowserSettings>(() =>
@@ -311,10 +346,15 @@ export default function App() {
   const [chromeVisible, setChromeVisible] = useState(true);
   const chromeTimerRef = useRef<number | null>(null);
   const overlayOpenRef = useRef(false);
+  const restoredRef = useRef(false);
+  const tvAutoRef = useRef(false);
+  const mediaPlayingRef = useRef(false);
   const chromeEligibleRef = useRef(false);
 
   const lastSettingsJsonRef = useRef<string>('');
-  const lastUrlByTabRef = useRef<Record<string, string>>({});
+  const lastUrlByTabRef = useRef<Record<string, string>>(
+    Object.fromEntries(tabs.map((t) => [t.id, t.url]))
+  );
   const toastTimerRef = useRef<number | null>(null);
 
   const activeTab = useMemo(
@@ -349,6 +389,13 @@ export default function App() {
   useEffect(() => saveJson('roost.settings', settings), [settings]);
   useEffect(() => saveJson('roost.bookmarks', bookmarks), [bookmarks]);
   useEffect(() => saveJson('roost.history', history), [history]);
+  useEffect(() => {
+    saveJson(
+      'roost.tabs',
+      tabs.map((t) => ({ id: t.id, url: t.url, title: t.title }))
+    );
+  }, [tabs]);
+  useEffect(() => saveJson('roost.activeTabId', activeTabId), [activeTabId]);
 
   /* ---------- Zoom impossible dans l'interface (lecteur intégré inclus) ---------- */
   useEffect(() => {
@@ -443,33 +490,45 @@ export default function App() {
         );
       });
       const prevUrl = lastUrlByTabRef.current[updated.id];
-      if (
-        updated.url &&
-        !isInternal(updated.url) &&
-        prevUrl !== updated.url
-      ) {
+      if (updated.url && !isInternal(updated.url) && prevUrl !== updated.url) {
         lastUrlByTabRef.current[updated.id] = updated.url;
-        setHistory((h) =>
-          [
-            {
-              id: uid('hist'),
-              title: updated.title || updated.url,
-              url: updated.url,
-              favicon: updated.favicon,
-              visitedAt: Date.now()
-            },
-            ...h.filter((e) => e.url !== updated.url)
-          ].slice(0, 300)
-        );
-      } else if (updated.favicon && updated.url && !isInternal(updated.url)) {
-        // Favicon reçu après la navigation : l'associer à l'entrée d'historique.
-        setHistory((h) =>
-          h.map((e) =>
-            e.url === updated.url && !e.favicon
-              ? { ...e, favicon: updated.favicon }
-              : e
-          )
-        );
+        // Les pages de résultats de recherche sont des intermédiaires : on ne
+        // garde que le lien direct du site atteint (une entrée par hôte).
+        if (!isSearchEngineUrl(updated.url)) {
+          const host = hostOf(updated.url);
+          setHistory((h) =>
+            [
+              {
+                id: uid('hist'),
+                title: updated.title || updated.url,
+                url: updated.url,
+                favicon: updated.favicon,
+                visitedAt: Date.now()
+              },
+              ...h.filter((e) => hostOf(e.url) !== host)
+            ].slice(0, 300)
+          );
+        }
+      }
+      if (updated.url && !isInternal(updated.url)) {
+        // Favicon et vrai titre reçus après la navigation : compléter l'entrée
+        // (le titre initial peut être l'URL brute).
+        setHistory((h) => {
+          let changed = false;
+          const next = h.map((e) => {
+            if (e.url !== updated.url) return e;
+            const favicon =
+              updated.favicon && !e.favicon ? updated.favicon : e.favicon;
+            const title =
+              updated.title && updated.title !== updated.url && e.title === e.url
+                ? updated.title
+                : e.title;
+            if (favicon === e.favicon && title === e.title) return e;
+            changed = true;
+            return { ...e, favicon, title };
+          });
+          return changed ? next : h;
+        });
       }
     };
 
@@ -544,11 +603,19 @@ export default function App() {
     const el = contentRef.current;
     if (!el) return { x: 0, y: 0, width: 0, height: 0 };
     const r = el.getBoundingClientRect();
+    // La barre de navigation est en surcouche visuelle (elle glisse au-dessus
+    // du contenu). La vue native garde TOUJOURS la même zone — celle qui est
+    // sous l'emplacement de la barre — affichée ou éclipsée : aucun
+    // redimensionnement, donc aucun décalage de la page ou de la vidéo.
+    const barH = Math.round(
+      (document.querySelector('.toolbar')?.getBoundingClientRect().height ?? 0) +
+        (document.querySelector('.tabs-bar')?.getBoundingClientRect().height ?? 0)
+    );
     return {
       x: Math.round(r.left),
-      y: Math.round(r.top),
+      y: Math.round(r.top) + barH,
       width: Math.round(r.width),
-      height: Math.round(r.height)
+      height: Math.max(0, Math.round(r.height) - barH)
     };
   }, []);
 
@@ -625,6 +692,30 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab?.id, activeTab?.url]);
+
+  /* ---------- Restauration de la session précédente ---------- */
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    void (async () => {
+      for (const t of tabs) {
+        if (isInternal(t.url)) continue;
+        if (electronRef.current) {
+          await electronRef.current.createTab(t.id, t.url).catch(() => undefined);
+        } else if (nativeRef.current) {
+          await nativeRef.current
+            .createTab({ id: t.id, url: t.url, ...getBounds() })
+            .catch(() => null);
+        }
+      }
+      const at = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+      if (at) {
+        if (at.id !== activeTabId) setActiveTabId(at.id);
+        await syncNativeView(at);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ---------- Navigation ---------- */
   const openInTab = useCallback(
@@ -726,6 +817,26 @@ export default function App() {
       void nativeRef.current.tabReload({ id: activeTab.id }).catch(() => undefined);
   }, [activeTab]);
 
+  // Un changement de réglage (contenu mixte, CSP, CORS, certificats) ne
+  // s'applique pas à une page déjà chargée : on recharge l'onglet actif
+  // automatiquement au lieu d'exiger de quitter et re-sélectionner le contenu.
+  const liveSettingsKeyRef = useRef(
+    `${settings.allowMixedContent}|${settings.stripCsp}|${settings.injectCors}|${settings.ignoreCertificateErrors}`
+  );
+  useEffect(() => {
+    const key = `${settings.allowMixedContent}|${settings.stripCsp}|${settings.injectCors}|${settings.ignoreCertificateErrors}`;
+    if (liveSettingsKeyRef.current !== key) {
+      liveSettingsKeyRef.current = key;
+      reloadActive();
+    }
+  }, [
+    settings.allowMixedContent,
+    settings.stripCsp,
+    settings.injectCors,
+    settings.ignoreCertificateErrors,
+    reloadActive
+  ]);
+
   const goBack = useCallback(() => {
     if (!activeTab) return;
     if (electronRef.current) void electronRef.current.goBack(activeTab.id).catch(() => undefined);
@@ -782,6 +893,13 @@ export default function App() {
     }
   };
 
+  const handlePlayerPlaying = useCallback((playing: boolean) => {
+    if (mediaPlayingRef.current === playing) return;
+    mediaPlayingRef.current = playing;
+    const p = nativeRef.current;
+    if (p) void p.setMediaPlayback({ on: playing }).catch(() => undefined);
+  }, []);
+
   const updateSettings = useCallback((partial: Partial<BrowserSettings>) => {
     setSettings((prev) => ({
       ...prev,
@@ -819,6 +937,15 @@ export default function App() {
     settings.tunnel.port,
     updateSettings
   ]);
+
+  useEffect(() => {
+    if (tvAutoRef.current) return;
+    tvAutoRef.current = true;
+    const ua = navigator.userAgent || '';
+    const isTv = /\bTV\b|SmartTV|Android TV|BRAVIA|HbbTV|NetCast|Viera/i.test(ua);
+    if (isTv && !settings.tvMode) updateSettings({ tvMode: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ---------- Raccourcis clavier + navigation TV ---------- */
   useEffect(() => {
@@ -971,6 +1098,7 @@ export default function App() {
           autoplay={settings.autoplay}
           keepAwake={settings.keepAwake}
           autoReconnect={settings.autoReconnect}
+          onPlayingChange={handlePlayerPlaying}
           onBack={() => void closeTab(activeTab.id)}
         />
       );
@@ -1423,7 +1551,7 @@ function HomePage(props: {
                 >
                   <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
                   <span className="row-main">
-                    <span className="row-title">{h.title || hostOf(h.url)}</span>
+                    <span className="row-title">{h.title && h.title !== h.url ? h.title : hostOf(h.url)}</span>
                     <br />
                     <span className="row-sub">{hostOf(h.url)}</span>
                   </span>
@@ -1961,7 +2089,7 @@ function HistoryPanel(props: {
                     >
                       <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
                       <span className="row-main">
-                        <span className="row-title">{h.title || hostOf(h.url)}</span>
+                        <span className="row-title">{h.title && h.title !== h.url ? h.title : hostOf(h.url)}</span>
                         <br />
                         <span className="row-sub">{hostOf(h.url)}</span>
                       </span>

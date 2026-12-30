@@ -28,6 +28,7 @@ interface Props {
   keepAwake: boolean;
   autoReconnect: boolean;
   onBack: () => void;
+  onPlayingChange?: (playing: boolean) => void;
 }
 
 interface Level {
@@ -52,7 +53,8 @@ export default function MediaPlayer({
   autoplay,
   keepAwake,
   autoReconnect,
-  onBack
+  onBack,
+  onPlayingChange
 }: Props) {
   const kindResolved = inferKind(url, kind);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -76,6 +78,14 @@ export default function MediaPlayer({
   const [showControls, setShowControls] = useState(true);
   const [retryIn, setRetryIn] = useState<number | null>(null);
   const controlsTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    onPlayingChange?.(playing);
+  }, [playing, onPlayingChange]);
+
+  useEffect(() => {
+    return () => onPlayingChange?.(false);
+  }, [onPlayingChange]);
 
   const destroyEngines = useCallback(() => {
     try {
