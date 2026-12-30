@@ -3,49 +3,160 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#04091a">
 <title>ROOST Browser — Téléchargement (Android, Windows, Linux, macOS, Android TV)</title>
-<meta name="description" content="Téléchargez ROOST Browser pour Android, Android TV, Windows, Linux et macOS : le navigateur pensé pour suivre vos contenus vidéo en continu.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff3d5a'/%3E%3Cstop offset='1' stop-color='%23ff7a59'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='32' cy='32' r='26' fill='url(%23g)'/%3E%3C/svg%3E">
+<meta name="description" content="Téléchargez ROOST Browser pour Android, Android TV, Windows, Linux et macOS : le navigateur bleu pensé pour suivre vos contenus vidéo en continu, avec mises à jour automatiques.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232f7bff'/%3E%3Cstop offset='1' stop-color='%2300c2ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M18 50 A24 24 0 1 1 50 14' fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' opacity='.85'/%3E%3Cpath d='M27 24 L45 33 L27 42 Z' fill='%23ffffff' stroke='%23ffffff' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#0b0b0f;--bg-soft:#14141a;--card:#17171f;--border:#262633;--text:#f2f2f5;--muted:#9a9aa8;--accent:#ff3d5a;--accent-2:#ff7a59;--radius:18px}
+:root{
+  --bg:#04091a; --bg-soft:#0a1428; --card:#0b1730; --card-2:#0d1c3a;
+  --border:#1b2c52; --border-soft:#162544;
+  --text:#eef4ff; --muted:#93a7cc;
+  --blue:#2f7bff; --cyan:#00c2ff; --blue-deep:#1d5fe0;
+  --radius:18px;
+}
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.55;-webkit-font-smoothing:antialiased}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-.topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:4px;font-size:17px}
-.logo-dot{width:12px;height:12px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:
+    radial-gradient(1100px 520px at 50% -120px, rgba(47,123,255,.28), transparent 60%),
+    radial-gradient(800px 420px at 88% 8%, rgba(0,194,255,.12), transparent 60%),
+    radial-gradient(700px 500px at 8% 30%, rgba(29,95,224,.10), transparent 60%),
+    var(--bg);
+  color:var(--text); line-height:1.55; -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+
+/* ---------- Barre supérieure ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
+.logo{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:5px;font-size:17px}
+.logo svg{width:38px;height:38px;filter:drop-shadow(0 6px 16px rgba(47,123,255,.45))}
 .topbar nav a{color:var(--muted);text-decoration:none;font-size:14px;margin-left:22px}
 .topbar nav a:hover{color:var(--text)}
-.hero{text-align:center;padding:54px 0 30px}
-.wordmark{font-size:clamp(56px,12vw,110px);font-weight:900;letter-spacing:10px;line-height:1;background:linear-gradient(120deg,#ffffff 20%,var(--accent) 70%,var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.tagline{color:var(--muted);font-size:clamp(16px,2.6vw,21px);margin-top:16px}
-.hero-cta{margin-top:32px}
-.btn-main{display:inline-block;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-weight:700;font-size:17px;padding:16px 34px;border-radius:999px;text-decoration:none;box-shadow:0 10px 30px rgba(255,61,90,.35);transition:transform .15s ease,box-shadow .15s ease}
-.btn-main:hover{transform:translateY(-2px);box-shadow:0 14px 36px rgba(255,61,90,.45)}
+@media (max-width:560px){.topbar nav a{margin-left:14px;font-size:13px}}
+
+/* ---------- Hero ---------- */
+.hero{text-align:center;padding:44px 0 12px}
+.hero-logo{width:104px;height:104px;margin:0 auto 22px;filter:drop-shadow(0 18px 44px rgba(47,123,255,.5));animation:floaty 5s ease-in-out infinite}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.wordmark{font-size:clamp(58px,12vw,112px);font-weight:900;letter-spacing:12px;line-height:1;
+  background:linear-gradient(115deg,#ffffff 15%,#7db4ff 48%,var(--blue) 72%,var(--cyan));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.tagline{color:var(--muted);font-size:clamp(16px,2.6vw,21px);margin-top:16px;max-width:640px;margin-left:auto;margin-right:auto}
+.hero-cta{margin-top:34px}
+.btn-main{display:inline-block;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;font-weight:700;
+  font-size:17px;padding:16px 36px;border-radius:999px;text-decoration:none;
+  box-shadow:0 12px 34px rgba(47,123,255,.45);transition:transform .15s ease,box-shadow .15s ease}
+.btn-main:hover{transform:translateY(-2px);box-shadow:0 16px 42px rgba(0,194,255,.5)}
 .hero-note{color:var(--muted);font-size:13px;margin-top:14px}
-.platforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;padding:36px 0 8px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:26px 24px;position:relative;transition:border-color .2s ease,transform .2s ease}
+.hero-note b{color:#bcd7ff;font-weight:600}
+
+/* ---------- Aperçu (maquettes) ---------- */
+.preview{padding:52px 0 8px}
+.preview h3{font-size:26px;text-align:center;margin-bottom:8px}
+.preview .sub{text-align:center;color:var(--muted);font-size:15px;margin-bottom:34px}
+.mocks{display:flex;gap:34px;align-items:flex-end;justify-content:center;flex-wrap:wrap}
+.mock-col{display:flex;flex-direction:column;align-items:center;gap:14px}
+.mock-caption{color:var(--muted);font-size:13.5px;text-align:center;max-width:340px}
+.mock-caption b{color:#bcd7ff}
+
+/* Fenêtre desktop */
+.mock-window{width:min(640px,94vw);background:#0a1322;border:1px solid var(--border);border-radius:16px;
+  box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(47,123,255,.08),0 0 90px rgba(47,123,255,.14);overflow:hidden}
+.mock-chrome{display:flex;align-items:center;gap:8px;background:#0d1830;padding:9px 12px;border-bottom:1px solid var(--border-soft)}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.mock-tab{display:flex;align-items:center;gap:7px;background:#132242;color:#cfe2ff;font-size:12px;
+  padding:6px 12px;border-radius:9px 9px 0 0;margin-left:10px;max-width:240px;white-space:nowrap;overflow:hidden}
+.mock-tab i{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));flex:none}
+.mock-plus{color:var(--muted);font-size:16px;margin-left:2px}
+.mock-tools{display:flex;align-items:center;gap:14px;background:#0d1830;padding:8px 14px;border-bottom:1px solid var(--border-soft);color:#8ea6cf;font-size:15px}
+.mock-addr{flex:1;display:flex;align-items:center;gap:8px;background:#0a1428;border:1px solid var(--border-soft);
+  border-radius:999px;padding:7px 16px;color:#dbe9ff;font-size:13.5px}
+.mock-addr svg{width:12px;height:12px;flex:none}
+.mock-addr .star{margin-left:auto;color:#8ea6cf}
+.mock-page{padding:22px 26px 26px;background:radial-gradient(600px 300px at 50% 0%,#0e1d3d,#0a1322)}
+.poster{position:relative;aspect-ratio:16/8.2;border-radius:12px;overflow:hidden;
+  background:
+    radial-gradient(420px 200px at 28% 18%, rgba(125,211,252,.35), transparent 60%),
+    radial-gradient(380px 220px at 78% 82%, rgba(47,123,255,.4), transparent 60%),
+    linear-gradient(135deg,#123a6e 0%,#0b2a52 45%,#071a38 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.poster::after{content:"";position:absolute;inset:0;background:
+  repeating-linear-gradient(115deg,transparent 0 90px,rgba(255,255,255,.025) 90px 92px)}
+.play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;
+  background:rgba(6,16,36,.55);border:1.5px solid rgba(255,255,255,.85);backdrop-filter:blur(3px)}
+.play::before{content:"";position:absolute;left:24px;top:19px;border-style:solid;border-width:13px 0 13px 20px;
+  border-color:transparent transparent transparent #fff}
+.poster .rewind{position:absolute;right:14px;bottom:38px;color:#fff;font-size:11px;font-weight:700;
+  background:rgba(0,0,0,.45);padding:3px 8px;border-radius:999px}
+.progress{position:absolute;left:0;right:0;bottom:0;height:22px;display:flex;align-items:flex-end;padding:0 14px 7px}
+.progress::before{content:"";position:absolute;left:0;right:0;bottom:7px;height:4px;background:rgba(255,255,255,.25);border-radius:2px}
+.progress i{display:block;height:4px;width:38%;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:2px;position:relative;z-index:1}
+.skl{height:11px;border-radius:6px;background:#1b2c52;margin-top:16px}
+.skl.w70{width:68%}.skl.w45{width:43%}
+.chanrow{display:flex;align-items:center;gap:10px;margin-top:16px}
+.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));flex:none}
+.skl.inline{width:110px;margin-top:0}
+
+/* Téléphone */
+.mock-phone{width:208px;background:#050b18;border:1px solid var(--border);border-radius:34px;padding:12px 10px 16px;
+  box-shadow:0 30px 70px rgba(0,0,0,.55),0 0 70px rgba(47,123,255,.16);position:relative}
+.mock-notch{width:74px;height:16px;background:#000;border-radius:0 0 10px 10px;margin:-12px auto 10px}
+.phone-bar{display:flex;align-items:center;gap:7px;padding:2px 2px 10px}
+.pbtn{width:30px;height:30px;border-radius:50%;background:#132242;color:#cfe2ff;display:flex;align-items:center;justify-content:center;
+  font-size:13px;flex:none;border:1px solid var(--border-soft)}
+.pbtn.badge{font-weight:700;font-size:12px}
+.paddr{flex:1;background:#132242;border:1px solid var(--border-soft);border-radius:999px;color:#dbe9ff;
+  font-size:12px;padding:7px 0;text-align:center;white-space:nowrap;overflow:hidden}
+.phone-video{position:relative;aspect-ratio:16/10.5;border-radius:10px;overflow:hidden;margin:0 2px;
+  background:
+    radial-gradient(200px 120px at 30% 20%, rgba(125,211,252,.4), transparent 60%),
+    linear-gradient(150deg,#123a6e,#071a38 70%)}
+.phone-video .play{width:46px;height:46px}
+.phone-video .play::before{left:17px;top:13px;border-width:10px 0 10px 16px}
+.phone-video .rewind{position:absolute;right:8px;bottom:8px;color:#fff;font-size:10px;font-weight:700;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:999px}
+.phone-black{height:64px;margin:10px 2px 0;border-radius:10px;background:#02050d;display:flex;align-items:center;justify-content:center;
+  color:#54709e;font-size:11px;letter-spacing:.4px;text-align:center;padding:0 10px}
+
+/* Pastilles flottantes */
+.chips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+.chip{background:rgba(13,28,58,.8);border:1px solid var(--border);color:#bcd7ff;font-size:13px;font-weight:600;
+  padding:8px 16px;border-radius:999px;backdrop-filter:blur(4px)}
+
+/* ---------- Cartes plateformes ---------- */
+.platforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;padding:44px 0 8px}
+.card{background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--border);border-radius:var(--radius);
+  padding:28px 24px;position:relative;transition:border-color .2s ease,transform .2s ease}
 .card:hover{transform:translateY(-3px)}
-.card.recommended{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 12px 32px rgba(255,61,90,.18)}
-.badge{display:none;position:absolute;top:-11px;right:18px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;font-size:11px;font-weight:700;letter-spacing:.4px;padding:4px 12px;border-radius:999px}
+.card.recommended{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 16px 40px rgba(47,123,255,.25)}
+.badge{display:none;position:absolute;top:-11px;right:18px;background:linear-gradient(135deg,var(--blue),var(--cyan));
+  color:#fff;font-size:11px;font-weight:700;letter-spacing:.4px;padding:4px 12px;border-radius:999px}
 .card.recommended .badge{display:inline-block}
 .card h2{font-size:21px;margin-bottom:4px;display:flex;align-items:center;gap:10px}
 .card .sub{color:var(--muted);font-size:14px;margin-bottom:18px}
 .card .icon{font-size:24px}
-.dl{display:block;text-align:center;background:var(--bg-soft);border:1px solid var(--border);color:var(--text);font-weight:600;padding:13px 16px;border-radius:12px;text-decoration:none;margin-bottom:10px;transition:background .15s ease,border-color .15s ease}
-.dl:hover{border-color:var(--accent);background:#1d1d27}
-.dl.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));border:none;color:#fff}
-.dl.primary:hover{filter:brightness(1.08)}
-.dl small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:2px}
+.dl{display:block;text-align:center;background:var(--bg-soft);border:1px solid var(--border);color:var(--text);font-weight:600;
+  padding:13px 16px;border-radius:12px;text-decoration:none;margin-bottom:10px;transition:background .15s ease,border-color .15s ease}
+.dl:hover{border-color:var(--blue);background:#10234a}
+.dl.primary{background:linear-gradient(135deg,var(--blue),var(--cyan));border:none;color:#fff}
+.dl.primary:hover{filter:brightness(1.1)}
+.dl small{display:block;font-weight:400;font-size:12px;opacity:.8;margin-top:2px}
 .install-note{color:var(--muted);font-size:12.5px;margin-top:12px}
-.features{padding:52px 0 10px}
-.features h3{font-size:24px;text-align:center;margin-bottom:26px}
+
+/* ---------- Fonctionnalités ---------- */
+.features{padding:56px 0 10px}
+.features h3{font-size:25px;text-align:center;margin-bottom:26px}
 .feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
-.feat{background:var(--bg-soft);border:1px solid var(--border);border-radius:14px;padding:18px}
+.feat{background:var(--bg-soft);border:1px solid var(--border-soft);border-radius:14px;padding:18px;transition:border-color .2s ease}
+.feat:hover{border-color:var(--border)}
 .feat b{display:block;margin-bottom:5px;font-size:15px}
 .feat span{color:var(--muted);font-size:13.5px}
-footer{border-top:1px solid var(--border);margin-top:56px;padding:26px 0 34px;color:var(--muted);font-size:13.5px;text-align:center}
-footer a{color:var(--muted)}
+
+footer{border-top:1px solid var(--border-soft);margin-top:56px;padding:26px 0 34px;color:var(--muted);font-size:13.5px;text-align:center}
+footer a{color:#7db4ff}
 footer a:hover{color:var(--text)}
 </style>
 </head>
@@ -53,8 +164,12 @@ footer a:hover{color:var(--text)}
 <div class="wrap">
 
   <header class="topbar">
-    <div class="logo"><span class="logo-dot"></span>ROOST</div>
+    <div class="logo">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f7bff"/><stop offset="1" stop-color="#00c2ff"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg1)"/><path d="M18 50 A24 24 0 1 1 50 14" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".85"/><path d="M27 24 L45 33 L27 42 Z" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/></svg>
+      ROOST
+    </div>
     <nav>
+      <a href="#apercu">Aperçu</a>
       <a href="#telecharger">Télécharger</a>
       <a href="#fonctionnalites">Fonctionnalités</a>
       <a href="https://github.com/devimagepubplus-ai/ROOST" target="_blank" rel="noopener">GitHub</a>
@@ -62,11 +177,76 @@ footer a:hover{color:var(--text)}
   </header>
 
   <section class="hero">
+    <svg class="hero-logo" viewBox="0 0 64 64" aria-label="Logo ROOST Browser"><defs><linearGradient id="lg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f7bff"/><stop offset="1" stop-color="#00c2ff"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lg2)"/><path d="M18 50 A24 24 0 1 1 50 14" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".85"/><path d="M27 24 L45 33 L27 42 Z" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/></svg>
     <div class="wordmark">ROOST</div>
-    <p class="tagline">Le navigateur pensé pour suivre vos contenus vidéo, en continu, partout.</p>
+    <p class="tagline">Le navigateur bleu pensé pour suivre vos contenus vidéo, en continu, partout — avec des mises à jour entièrement automatiques.</p>
     <div class="hero-cta">
       <a class="btn-main" id="mainCta" href="#telecharger">Télécharger ROOST</a>
       <p class="hero-note" id="mainNote">Android · Android TV · Windows · Linux · macOS</p>
+    </div>
+  </section>
+
+  <section class="preview" id="apercu">
+    <h3>Aperçu</h3>
+    <p class="sub">Le même ROOST partout : desktop, téléphone, TV.</p>
+    <div class="mocks">
+
+      <div class="mock-col">
+        <div class="mock-window">
+          <div class="mock-chrome">
+            <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+            <span class="mock-tab"><i></i>duckduckgo.com/?q=jumia</span>
+            <span class="mock-plus">+</span>
+          </div>
+          <div class="mock-tools">
+            <span>‹</span><span>›</span><span>↻</span><span>⌂</span>
+            <span class="mock-addr">
+              <svg viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.4" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.4"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              duckduckgo.com
+              <span class="star">☆</span>
+            </span>
+            <span>＋</span><span>⛨</span><span>⋮</span>
+          </div>
+          <div class="mock-page">
+            <div class="poster">
+              <span class="play"></span>
+              <span class="rewind">−10s</span>
+              <div class="progress"><i></i></div>
+            </div>
+            <div class="skl w70"></div>
+            <div class="skl w45"></div>
+            <div class="chanrow"><span class="avatar"></span><span class="skl inline"></span></div>
+          </div>
+        </div>
+        <p class="mock-caption"><b>Sur ordinateur</b> — onglets, barre d’adresse et lecture vidéo plein écran sans aucun élément parasite.</p>
+      </div>
+
+      <div class="mock-col">
+        <div class="mock-phone">
+          <div class="mock-notch"></div>
+          <div class="phone-bar">
+            <span class="pbtn">⌂</span>
+            <span class="paddr">huhu.to</span>
+            <span class="pbtn badge">2</span>
+            <span class="pbtn">+</span>
+            <span class="pbtn">⛨</span>
+            <span class="pbtn">⋮</span>
+          </div>
+          <div class="phone-video">
+            <span class="play"></span>
+            <span class="rewind">−10s</span>
+          </div>
+          <div class="phone-black">Pendant la vidéo, la barre de navigation<br>disparaît complètement</div>
+        </div>
+        <p class="mock-caption"><b>Sur téléphone</b> — tirer vers le bas recharge la page ; en vidéo, plus aucune barre ne gêne l’écran.</p>
+      </div>
+
+    </div>
+    <div class="chips">
+      <span class="chip">🔒 Navigation privée</span>
+      <span class="chip">🔄 Mises à jour automatiques</span>
+      <span class="chip">📺 Android TV détectée automatiquement</span>
+      <span class="chip">↕️ Restauration de session</span>
     </div>
   </section>
 
@@ -111,11 +291,11 @@ footer a:hover{color:var(--text)}
     <h3>Conçu pour la lecture continue</h3>
     <div class="feat-grid">
       <div class="feat"><b>📺 Longues sessions</b><span>Optimisé pour rester ouvert des heures sur vos chaînes et vos contenus.</span></div>
-      <div class="feat"><b>✨ Plein écran propre</b><span>La barre de navigation s’éclipse pendant la lecture : seul le contenu reste visible.</span></div>
+      <div class="feat"><b>✨ Plein écran propre</b><span>Pendant une vidéo, la barre de navigation disparaît complètement — même au toucher de l’écran. Hors vidéo, elle reste toujours visible.</span></div>
       <div class="feat"><b>🗂️ Onglets &amp; session</b><span>Fermez l’app en plein milieu d’une page : elle vous attend exactement où vous étiez.</span></div>
-      <div class="feat"><b>🔒 Navigation privée</b><span>Relais et tunnel auto-hébergeables pour protéger votre connexion (voir le code source).</span></div>
+      <div class="feat"><b>🕶️ Navigation privée</b><span>Session éphémère : aucun historique, aucun cookie conservé après fermeture.</span></div>
+      <div class="feat"><b>🔄 Mises à jour automatiques</b><span>À chaque lancement, l’app vérifie et se met à jour toute seule si une nouvelle version existe — sans rien vous demander.</span></div>
       <div class="feat"><b>📺 Android TV</b><span>Le mode TV s’active automatiquement sur les grands écrans et les box TV.</span></div>
-      <div class="feat"><b>🚫 Zéro zoom parasite</b><span>Aucun pincement ni zoom accidentel : vos gestes tactiles vont au contenu, toujours.</span></div>
     </div>
   </section>
 
