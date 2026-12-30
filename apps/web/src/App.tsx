@@ -69,6 +69,7 @@ import {
   type ElectronBridge,
   type ViewBounds
 } from './native';
+import { runStartupOta, type OtaUiState } from './ota';
 
 const HOME_URL = 'roost://home';
 
@@ -307,9 +308,33 @@ function makeHomeTab(): RoostTab {
 
 type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 'tabs' | 'menu' | null;
 
+function OtaScreen({ state }: { state: OtaUiState }) {
+  const percent = Math.round((state.progress || 0) * 100);
+  return (
+    <div className="ota-screen">
+      <img className="ota-logo" src="/logo.png" alt="" />
+      <div className="ota-title">
+        {state.phase === 'error' ? 'Mise à jour impossible' : 'Mise à jour en cours…'}
+      </div>
+      {state.phase !== 'error' && (
+        <div className="ota-bar">
+          <div className="ota-bar-fill" style={{ width: `${percent}%` }} />
+        </div>
+      )}
+      {state.phase === 'downloading' && <div className="ota-percent">{percent} %</div>}
+    </div>
+  );
+}
+
 export default function App() {
   const electronRef = useRef<ElectronBridge | null>(getElectronBridge());
   const [winMaximized, setWinMaximized] = useState(false);
+  const [ota, setOta] = useState<OtaUiState>(() =>
+    getElectronBridge() || isNativePlatform()
+      ? { phase: 'checking', progress: 0 }
+      : { phase: 'ready', progress: 0 }
+  );
+  const otaStartedRef = useRef(false);
   const nativeRef = useRef(getNativePlugin());
   const tabsRef = useRef<RoostTab[]>([]);
   const addressRef = useRef<HTMLInputElement | null>(null);
@@ -669,54 +694,27 @@ export default function App() {
   }, [chromeVisible]);
 
   useEffect(() => {
+    if (otaStartedRef.current) return;
+    otaStartedRef.current = true;
+    if (!electronRef.current && !nativeRef.current) return;
     let cancelled = false;
-    (async () => {
-      try {
-        if (!isNativePlatform()) return;
-        const now = Date.now();
-        let last = 0;
-        try {
-          last = Number(localStorage.getItem('roost.lastUpdateCheck') || 0);
-        } catch {
-          last = 0;
+    runStartupOta((st) => {
+      if (!cancelled) setOta(st);
+    })
+      .then((result) => {
+        if (cancelled) return;
+        if (result === 'current') {
+          setOta({ phase: 'ready', progress: 0 });
+        } else if (result === 'error') {
+          setOta({ phase: 'error', progress: 0 });
+          window.setTimeout(() => {
+            if (!cancelled) setOta({ phase: 'ready', progress: 0 });
+          }, 1800);
         }
-        if (now - last < 3600 * 1000) return;
-        try {
-          localStorage.setItem('roost.lastUpdateCheck', String(now));
-        } catch {
-        }
-        const envBuild = Number((import.meta as any).env?.VITE_ROOST_BUILD);
-        const current = envBuild > 0 ? envBuild : 20;
-        const res = await fetch(
-          'https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30',
-          { headers: { Accept: 'application/vnd.github+json' } }
-        );
-        if (!res.ok || cancelled) return;
-        const releases = (await res.json()) as Array<{
-          tag_name?: string;
-          assets?: Array<{ name: string; browser_download_url: string }>;
-        }>;
-        const rel = releases.find((r) => r.tag_name?.startsWith('android-test-'));
-        if (!rel?.tag_name) return;
-        const latest = parseInt(rel.tag_name.slice('android-test-'.length), 10);
-        if (!latest || latest <= current) return;
-        try {
-          if (localStorage.getItem('roost.autoUpdateAttempted') === rel.tag_name) return;
-          localStorage.setItem('roost.autoUpdateAttempted', rel.tag_name);
-        } catch {
-        }
-        const asset = (rel.assets || []).find((a) =>
-          a.name.toLowerCase().endsWith('.apk')
-        );
-        if (asset && !cancelled) {
-          jlog(`mise à jour auto -> ${rel.tag_name}`);
-          await getNativePlugin()
-            ?.downloadAndInstall({ url: asset.browser_download_url })
-            .catch(() => undefined);
-        }
-      } catch {
-      }
-    })();
+      })
+      .catch(() => {
+        if (!cancelled) setOta({ phase: 'ready', progress: 0 });
+      });
     return () => {
       cancelled = true;
     };
@@ -1154,6 +1152,10 @@ export default function App() {
   };
 
   const activeDownloads = downloads.filter((d) => d.state === 'progressing').length;
+
+  if (ota.phase !== 'ready') {
+    return <OtaScreen state={ota} />;
+  }
 
   return (
     <div className={`app ${chromeVisible ? '' : 'chrome-hidden-app'}`}>

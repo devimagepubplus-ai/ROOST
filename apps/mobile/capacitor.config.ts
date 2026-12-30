@@ -11,6 +11,12 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: true,
     backgroundColor: '#0b0e17'
+  },
+  plugins: {
+    LiveUpdate: {
+      enabled: true,
+      autoUpdateStrategy: 'none'
+    }
   }
 };
 

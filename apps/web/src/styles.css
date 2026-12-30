@@ -2555,3 +2555,48 @@ body {
   cursor: pointer;
   padding: 6px 4px;
 }
+
+.ota-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(900px 560px at 50% 0%, #0d2450 0%, var(--bg) 60%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  text-align: center;
+}
+
+.ota-logo {
+  width: 88px;
+  height: 88px;
+}
+
+.ota-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.ota-bar {
+  width: min(420px, 82vw);
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.ota-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2f7bff, #00c2ff);
+  transition: width 0.2s ease;
+}
+
+.ota-percent {
+  font-size: 14px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}

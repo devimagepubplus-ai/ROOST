@@ -697,35 +697,11 @@ async function applyWireGuardDesktop(): Promise<void> {
 function initAutoUpdate(): void {
   if (!app.isPackaged) return;
   if (process.env.ROOST_DISABLE_AUTOUPDATE) return;
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('checking-for-update', () =>
-    logRoost('vérification de mise à jour…')
-  );
-  autoUpdater.on('update-available', (info) =>
-    logRoost(`mise à jour ${info.version} disponible — téléchargement automatique`)
-  );
-  autoUpdater.on('update-not-available', (info) =>
-    logRoost(`application à jour (${info.version})`)
-  );
-  autoUpdater.on('update-downloaded', (info) => {
-    logRoost(
-      `mise à jour ${info.version} téléchargée — installation automatique dans 10 s`
-    );
-    setTimeout(() => {
-      try {
-        autoUpdater.quitAndInstall();
-      } catch {
-      }
-    }, 10000);
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on('download-progress', (p) => {
+    mainWindow?.webContents.send('roost://update-progress', { percent: p.percent });
   });
-  autoUpdater.on('error', (err) =>
-    console.error(`[roost] mise à jour automatique : ${err.message}`)
-  );
-  autoUpdater.checkForUpdates().catch(() => undefined);
-  setInterval(() => {
-    autoUpdater.checkForUpdates().catch(() => undefined);
-  }, 6 * 3600 * 1000);
 }
 
 function applyKeepAwake(): void {
@@ -964,6 +940,33 @@ function createWindow(): BrowserWindow {
 }
 
 function registerIpc(): void {
+  ipcMain.on('roost:window-minimize', () => mainWindow?.minimize());
+  ipcMain.handle('roost:window-toggle-maximize', () => {
+    if (!mainWindow) return false;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+    return mainWindow.isMaximized();
+  });
+  ipcMain.on('roost:window-close', () => mainWindow?.close());
+  ipcMain.handle('roost:update-check', async () => {
+    if (!app.isPackaged || process.env.ROOST_DISABLE_AUTOUPDATE) return null;
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      return result?.updateInfo ? { version: result.updateInfo.version } : null;
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle('roost:update-download', async () => {
+    await autoUpdater.downloadUpdate();
+  });
+  ipcMain.on('roost:update-install', () => {
+    try {
+      autoUpdater.quitAndInstall();
+    } catch {
+    }
+  });
+
   ipcMain.handle('roost:get-settings', () => settings);
 
   ipcMain.handle('roost:set-settings', async (_e, incoming: BrowserSettings) => {

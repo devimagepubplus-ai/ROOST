@@ -78,6 +78,12 @@ jobs:
           npm run build:core
           npm run build:web
 
+      - name: Préparer le bundle OTA web
+        run: |
+          cd apps/web/dist
+          zip -r "$GITHUB_WORKSPACE/roost-web.zip" . -x '.*'
+          ls -lh "$GITHUB_WORKSPACE/roost-web.zip"
+
       - name: Synchroniser Capacitor
         working-directory: apps/mobile
         run: npx cap sync android
@@ -139,4 +145,6 @@ jobs:
             sur l’appareil, puis ouvrez le fichier APK téléchargé.
             Sur Android TV : envoyez l’APK sur la TV (adb install ou clé USB).
           prerelease: true
-          files: ROOST-Browser-debug.apk
+          files: |
+            ROOST-Browser-debug.apk
+            roost-web.zip

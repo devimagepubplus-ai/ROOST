@@ -32,6 +32,10 @@ export interface ElectronBridge {
   windowToggleMaximize(): Promise<boolean>;
   windowClose(): void;
   onWindowMaximizedChange(cb: (maximized: boolean) => void): () => void;
+  checkForUpdates(): Promise<{ version: string } | null>;
+  downloadUpdate(): Promise<void>;
+  quitAndInstallUpdate(): void;
+  onUpdateProgress(cb: (data: { percent: number }) => void): () => void;
   onTabUpdated(cb: (tab: RoostTab) => void): () => void;
   onStreamDetected(cb: (stream: DetectedStream) => void): () => void;
   onDownloadUpdated(cb: (item: DownloadItem) => void): () => void;
@@ -70,7 +74,6 @@ interface RoostNativePlugin {
   tabReload(options: { id: string }): Promise<{ ok: boolean }>;
   tabStop(options: { id: string }): Promise<{ ok: boolean }>;
   downloadUrl(options: { url: string }): Promise<{ ok: boolean }>;
-  downloadAndInstall(options: { url: string }): Promise<{ ok: boolean; error?: string }>;
   getDiagnosticLog(): Promise<{ log: string }>;
   addListener(
     eventName: 'tabUpdated',

@@ -41,6 +41,14 @@ contextBridge.exposeInMainWorld('roost', {
   reload: (id: string): Promise<void> => ipcRenderer.invoke('roost:reload', id),
   stop: (id: string): Promise<void> => ipcRenderer.invoke('roost:stop', id),
   download: (url: string): Promise<void> => ipcRenderer.invoke('roost:download', url),
+  windowMinimize: (): void => ipcRenderer.send('roost:window-minimize'),
+  windowToggleMaximize: (): Promise<boolean> =>
+    ipcRenderer.invoke('roost:window-toggle-maximize'),
+  windowClose: (): void => ipcRenderer.send('roost:window-close'),
+  checkForUpdates: (): Promise<{ version: string } | null> =>
+    ipcRenderer.invoke('roost:update-check'),
+  downloadUpdate: (): Promise<void> => ipcRenderer.invoke('roost:update-download'),
+  quitAndInstallUpdate: (): void => ipcRenderer.send('roost:update-install'),
 
   onTabUpdated: (cb: (tab: RoostTab) => void) => subscribe('roost://tab-updated', cb),
   onStreamDetected: (cb: (s: DetectedStream) => void) =>
@@ -54,5 +62,7 @@ contextBridge.exposeInMainWorld('roost', {
   onFullscreenEnter: (cb: () => void) => subscribe('roost://fullscreen-enter', () => cb()),
   onFullscreenExit: (cb: () => void) => subscribe('roost://fullscreen-exit', () => cb()),
   onWindowMaximizedChange: (cb: (maximized: boolean) => void) =>
-    subscribe('roost://window-maximized', cb)
+    subscribe('roost://window-maximized', cb),
+  onUpdateProgress: (cb: (data: { percent: number }) => void) =>
+    subscribe('roost://update-progress', cb)
 });
