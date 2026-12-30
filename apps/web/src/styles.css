@@ -1563,3 +1563,112 @@ body.tv-mode .home-hero h1 {
     margin-left: 4px;
   }
 }
+
+/* ---------- Tableau de bord façon VYPN Android ---------- */
+.home-hero.slim {
+  margin: 2px auto 24px;
+  max-width: 860px;
+}
+
+.home-hero.slim .home-search {
+  margin-top: 0;
+}
+
+.home-toprow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.section-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+}
+
+.wordmark {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: #6b7386;
+}
+
+.dash-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 14px;
+}
+
+.dash-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  width: 94px;
+}
+
+.dash-tile {
+  width: 80px;
+  height: 80px;
+  border-radius: 22px;
+  background: #262b38;
+  border: 1px solid #333b50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #dbe2f2;
+  overflow: hidden;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.dash-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  background: #2c3347;
+}
+
+.dash-tile.add {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.dash-label {
+  font-size: 12px;
+  color: #e8ecf6;
+  max-width: 94px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-item .shortcut-remove {
+  top: -6px;
+  right: 2px;
+}
+
+.recent-card .recent-group-title {
+  margin: 0;
+  padding: 16px 18px 6px;
+}
+
+.recent-card .list-row {
+  padding: 12px 18px;
+}
+
+@media (max-width: 720px) {
+  .dash-tile {
+    width: 68px;
+    height: 68px;
+    border-radius: 19px;
+  }
+  .dash-item {
+    width: 80px;
+  }
+  .dash-label {
+    max-width: 80px;
+  }
+}

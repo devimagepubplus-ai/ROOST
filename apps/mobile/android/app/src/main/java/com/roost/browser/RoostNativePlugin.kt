@@ -206,8 +206,10 @@ class RoostNativePlugin : Plugin() {
             s.loadWithOverviewMode = true
             s.useWideViewPort = true
         }
-        s.setSupportZoom(true)
-        s.builtInZoomControls = true
+        // Zoom pincement/double-tap désactivé, comme chez VYPN : il gêne
+        // les interactions tactiles des sites (lecteurs, listes, boutons).
+        s.setSupportZoom(false)
+        s.builtInZoomControls = false
         s.displayZoomControls = false
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.textZoom = 100
@@ -614,7 +616,17 @@ class RoostNativePlugin : Plugin() {
             (hCss * density).toInt().coerceAtLeast(1)
         )
         params.leftMargin = (xCss * density).toInt()
-        params.topMargin = (yCss * density).toInt()
+        // Les coordonnées JS sont relatives au WebView de l'interface, lui-même
+        // décalé sous la barre de statut : on compense pour aligner la vue
+        // native exactement sur la zone de contenu (sinon elle mord sur la
+        // barre d'outils).
+        val statusBarPx = try {
+            val resId = webView.resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resId > 0) webView.resources.getDimensionPixelSize(resId) else 0
+        } catch (e: Exception) {
+            0
+        }
+        params.topMargin = (yCss * density).toInt() + statusBarPx
         webView.layoutParams = params
     }
 

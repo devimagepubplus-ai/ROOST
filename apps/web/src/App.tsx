@@ -1212,8 +1212,7 @@ function HomePage(props: {
 
   return (
     <div className="home-page">
-      <div className="home-hero compact">
-        <h1>ROOST</h1>
+      <div className="home-hero slim">
         <form
           className="home-search"
           onSubmit={(e) => {
@@ -1235,24 +1234,24 @@ function HomePage(props: {
         </form>
       </div>
 
-      {/* Raccourcis (favoris avec favicons, comme les addons VYPN) */}
+      {/* Raccourcis — tableau de bord type VYPN (tuiles arrondies + favicons) */}
       <div className="home-section">
-        <div className="home-section-head">
-          <Star size={14} fill="currentColor" className="label-icon pink" />
-          RACCOURCIS
+        <div className="home-toprow">
+          <span className="section-label">RACCOURCIS</span>
+          <span className="wordmark">ROOST</span>
         </div>
-        <div className="shortcut-grid">
+        <div className="dash-grid">
           {props.bookmarks.map((b) => (
-            <div key={b.id} className="shortcut-item">
+            <div key={b.id} className="dash-item">
               <button
-                className="shortcut-circle"
+                className="dash-tile"
                 data-tv-focus
                 onClick={() => props.onOpen(b.url)}
                 title={b.title || b.url}
               >
-                <SiteAvatar url={b.url} favicon={b.favicon} size={62} />
+                <SiteAvatar url={b.url} favicon={b.favicon} size={44} round={false} />
               </button>
-              <span className="shortcut-label">{hostOf(b.url).toUpperCase()}</span>
+              <span className="dash-label">{hostOf(b.url)}</span>
               <button
                 className="shortcut-remove"
                 onClick={() => props.onRemoveShortcut(b.id)}
@@ -1263,17 +1262,17 @@ function HomePage(props: {
               </button>
             </div>
           ))}
-          <div className="shortcut-item">
+          <div className="dash-item">
             <button
-              className="shortcut-circle add"
+              className="dash-tile add"
               data-tv-focus
               onClick={() => setAddingShortcut((v) => !v)}
               title="Ajouter un raccourci"
               aria-label="Ajouter un raccourci"
             >
-              <Plus size={26} />
+              <Plus size={28} />
             </button>
-            <span className="shortcut-label">AJOUTER</span>
+            <span className="dash-label">Ajouter</span>
           </div>
         </div>
         {addingShortcut && (
@@ -1304,7 +1303,7 @@ function HomePage(props: {
         {props.bookmarks.length === 0 && !addingShortcut && (
           <p className="home-hint">
             Ajoutez vos sites préférés avec le bouton « + » : ils apparaîtront ici
-            avec leur icône, comme les addons de VYPN.
+            avec leur icône, comme les raccourcis de VYPN.
           </p>
         )}
       </div>
@@ -1401,17 +1400,17 @@ function HomePage(props: {
         </div>
       )}
 
-      {/* Visités récemment, groupés par période */}
+      {/* Visités récemment : carte unique groupée par période */}
       {props.history.length > 0 && (
         <div className="home-section">
           <div className="home-section-head">
             <Clock size={14} className="label-icon" />
             VISITÉS RÉCEMMENT
           </div>
-          {recentGroups.map((g) => (
-            <div key={g.label} className="recent-group">
-              <div className="recent-group-title">{g.label}</div>
-              <div className="list-panel">
+          <div className="list-panel recent-card">
+            {recentGroups.map((g) => (
+              <div key={g.label}>
+                <div className="recent-group-title">{g.label}</div>
                 {g.entries.map((h) => (
                   <button
                     key={h.id}
@@ -1419,7 +1418,7 @@ function HomePage(props: {
                     data-tv-focus
                     onClick={() => props.onOpen(h.url)}
                   >
-                    <SiteAvatar url={h.url} favicon={h.favicon} size={38} round={false} />
+                    <SiteAvatar url={h.url} favicon={h.favicon} size={44} round={false} />
                     <span className="row-main">
                       <span className="row-title">{h.title || hostOf(h.url)}</span>
                       <br />
@@ -1429,8 +1428,8 @@ function HomePage(props: {
                   </button>
                 ))}
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -1984,30 +1983,30 @@ function HistoryPanel(props: {
             <div className="empty-note">Aucune page visitée pour le moment.</div>
           ) : (
             <>
+              <div className="list-panel recent-card">
               {groups.map((g) => (
-                <div key={g.label} className="recent-group">
+                <div key={g.label}>
                   <div className="recent-group-title">{g.label}</div>
-                  <div className="list-panel">
-                    {g.entries.slice(0, 30).map((h) => (
-                      <button
-                        key={h.id}
-                        className="list-row"
-                        data-tv-focus
-                        onClick={() => props.onOpen(h.url)}
-                      >
-                        <SiteAvatar url={h.url} favicon={h.favicon} size={36} round={false} />
-                        <span className="row-main">
-                          <span className="row-title">{h.title || hostOf(h.url)}</span>
-                          <br />
-                          <span className="row-sub">{hostOf(h.url)}</span>
-                        </span>
-                        <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
-                      </button>
-                    ))}
-                  </div>
+                  {g.entries.slice(0, 30).map((h) => (
+                    <button
+                      key={h.id}
+                      className="list-row"
+                      data-tv-focus
+                      onClick={() => props.onOpen(h.url)}
+                    >
+                      <SiteAvatar url={h.url} favicon={h.favicon} size={44} round={false} />
+                      <span className="row-main">
+                        <span className="row-title">{h.title || hostOf(h.url)}</span>
+                        <br />
+                        <span className="row-sub">{hostOf(h.url)}</span>
+                      </span>
+                      <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
+                    </button>
+                  ))}
                 </div>
               ))}
-              <button className="danger-btn" style={{ marginTop: 14 }} onClick={props.onClearHistory} data-tv-focus>
+            </div>
+                          <button className="danger-btn" style={{ marginTop: 14 }} onClick={props.onClearHistory} data-tv-focus>
                 <Trash2 size={15} /> Effacer l'historique
               </button>
             </>
