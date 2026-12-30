@@ -1,7 +1,12 @@
 name: Build Android APK
 
 # Compile l'APK Android (debug) de ROOST Browser sur un runner GitHub,
-# puis le publie en artefact et, si release_tag est fourni, en release GitHub.
+# puis le publie en artefact et, si demandé, en release GitHub téléchargeable.
+# Publication d'une release :
+#  - soit via workflow_dispatch avec l'entrée release_tag (une fois le workflow
+#    présent sur la branche principale),
+#  - soit via un push dont le message de commit contient « [release-android] »
+#    (tag automatique android-test-<numéro d'exécution>).
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +15,16 @@ on:
         required: false
         type: string
         default: ''
+  push:
+    branches:
+      - arena/a42dd345-roost
+    paths:
+      - 'apps/mobile/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/build-android.yml'
 
 permissions:
   contents: write
@@ -84,7 +99,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release-tag.outputs.tag }}
-          name: ROOST Browser — Android (test) ${{ inputs.release_tag }}
+          name: ROOST Browser — Android (test) ${{ steps.release-tag.outputs.tag }}
           body: |
             Version de test Android / Android TV de ROOST Browser.
 
