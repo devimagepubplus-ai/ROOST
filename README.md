@@ -86,15 +86,15 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 **Site officiel : https://roost-browser.vercel.app** (liens directs ci-dessous)
 
 - **Android / Android TV (APK)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-32/ROOST-Browser-debug.apk
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-33/ROOST-Browser-debug.apk
 - **Windows (installeur .exe)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-Setup-1.0.26.exe
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-Setup-1.0.27.exe
 - **Linux (AppImage portable)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-1.0.26-x86_64.AppImage
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-x86_64.AppImage
 - **Linux (paquet .deb)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-1.0.26-amd64.deb
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-amd64.deb
 - **macOS (image .dmg, Apple Silicon)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-26/ROOST-Browser-1.0.26-arm64.dmg
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-27/ROOST-Browser-1.0.27-arm64.dmg
 - **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
 > Le dépôt est **public** : les téléchargements directs fonctionnent sans
