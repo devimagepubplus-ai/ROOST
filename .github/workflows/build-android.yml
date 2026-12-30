@@ -176,16 +176,18 @@ jobs:
           script: |
             set +e
             echo "::notice::stage=script-demarre"
-            ls -la apk/
-            adb install apk/*.apk
-            echo "::notice::stage=installe rc=$?"
-            adb shell am start -W -n com.roost.browser/com.roost.browser.MainActivity
-            echo "::notice::stage=lance rc=$?"
-            sleep 30
-            PID=$(adb shell pidof com.roost.browser)
+            ls -la apk/ || true
+            adb install apk/*.apk || echo "::error::adb install a echoue"
+            echo "::notice::stage=installe"
+            adb shell am start -W -n com.roost.browser/com.roost.browser.MainActivity || true
+            echo "::notice::stage=lance"
+            sleep 30 || true
+            PID=$(adb shell pidof com.roost.browser || true)
             echo "::notice::stage=pid pid=[$PID]"
             if [ -z "$PID" ]; then
-              CRASH=$(adb logcat -d | grep -A 22 "FATAL EXCEPTION" | head -26 | tr "\n" " " | cut -c1-1200)
+              SCAN=$(adb logcat -d -t 800 | grep -iE "FATAL EXCEPTION|AndroidRuntime|com.roost" | tail -25 | tr "\n" " " | cut -c1-1200 || true)
+              echo "::error::Crash scan logcat: $SCAN"
+              CRASH=$(adb logcat -d | grep -A 22 "FATAL EXCEPTION" | head -26 | tr "\n" " " | cut -c1-1200 || true)
               echo "::error::Crash au demarrage: $CRASH"
               exit 1
             fi
