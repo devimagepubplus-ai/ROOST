@@ -1261,3 +1261,256 @@ body.tv-mode .home-hero h1 {
     width: 52px;
   }
 }
+
+/* ---------- Accueil façon VYPN ---------- */
+.home-hero.compact h1 {
+  font-size: 34px;
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
+  background: none;
+  letter-spacing: 0.24em;
+}
+
+.home-hero.compact {
+  margin-bottom: 18px;
+}
+
+.home-section-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+  margin-bottom: 16px;
+}
+
+.home-section-head .label-icon {
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.home-section-head .label-icon.pink {
+  color: #ff5c7a;
+}
+
+.shortcut-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 14px;
+}
+
+.shortcut-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 88px;
+}
+
+.shortcut-circle {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #20263a;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.shortcut-circle:hover {
+  transform: translateY(-2px) scale(1.05);
+  border-color: var(--accent);
+  background: #262f47;
+}
+
+.shortcut-circle.add {
+  border-style: dashed;
+  background: transparent;
+}
+
+.shortcut-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-remove {
+  position: absolute;
+  top: -5px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #39415c;
+  color: #fff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.shortcut-remove:hover {
+  background: var(--red);
+}
+
+.shortcut-item:hover .shortcut-remove,
+.shortcut-item:focus-within .shortcut-remove {
+  display: flex;
+}
+
+.site-avatar-img {
+  object-fit: cover;
+  background: #1a2138;
+  flex-shrink: 0;
+}
+
+.site-avatar-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.continue-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 12px;
+}
+
+.continue-card {
+  flex: 0 0 auto;
+  width: 148px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+}
+
+.continue-thumb {
+  position: relative;
+  width: 148px;
+  height: 196px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.continue-card:hover .continue-thumb {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.continue-thumb.kind-hls {
+  background: linear-gradient(165deg, #2b4c8c, #131c33 75%);
+}
+
+.continue-thumb.kind-dash {
+  background: linear-gradient(165deg, #5b3a8c, #1d1433 75%);
+}
+
+.continue-thumb.kind-video {
+  background: linear-gradient(165deg, #8c2b4c, #33131f 75%);
+}
+
+.continue-thumb.kind-audio {
+  background: linear-gradient(165deg, #1f7a5c, #0f2b21 75%);
+}
+
+.continue-thumb.kind-iframe {
+  background: linear-gradient(165deg, #4c4c54, #17171c 75%);
+}
+
+.continue-kind {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: rgba(0, 0, 0, 0.45);
+  padding: 3px 8px;
+  border-radius: 7px;
+}
+
+.continue-title {
+  margin-top: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 148px;
+}
+
+.continue-sub {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.recent-group {
+  margin-bottom: 18px;
+}
+
+.recent-group-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-dim);
+  margin: 16px 2px 8px;
+}
+
+.list-row .time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-hint {
+  color: var(--text-dim);
+  font-size: 13px;
+  margin: 12px 2px 0;
+}
+
+@media (max-width: 720px) {
+  .shortcut-item {
+    width: 74px;
+  }
+  .shortcut-label {
+    max-width: 74px;
+  }
+  .continue-card,
+  .continue-thumb {
+    width: 118px;
+  }
+  .continue-thumb {
+    height: 158px;
+  }
+  .continue-title {
+    max-width: 118px;
+  }
+  .home-hero.compact h1 {
+    font-size: 27px;
+  }
+}

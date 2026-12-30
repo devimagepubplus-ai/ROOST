@@ -17,6 +17,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResult
 import androidx.webkit.ProxyConfig
@@ -49,7 +51,7 @@ import java.util.concurrent.Executor
 @CapacitorPlugin(name = "RoostNative")
 class RoostNativePlugin : Plugin() {
 
-    private data class TabView(val id: String, val webView: WebView)
+    private data class TabView(val id: String, val webView: WebView, var faviconDataUrl: String? = null)
 
     private val tabs = mutableMapOf<String, TabView>()
     private val seenStreams = mutableMapOf<String, Long>()
@@ -83,7 +85,7 @@ class RoostNativePlugin : Plugin() {
         // WebView principale (interface) : contenu mixte + certificats selon réglages.
         try {
             val bridgeWebView = bridge.webView
-            applyBaseSettings(bridgeWebView.settings)
+            applyBaseSettings(bridgeWebView.settings, forBridgeUi = true)
             val client = object : BridgeWebViewClient(bridge) {
                 override fun onReceivedSslError(
                     view: WebView?,
@@ -113,7 +115,7 @@ class RoostNativePlugin : Plugin() {
 
         activity.runOnUiThread {
             try {
-                applyBaseSettings(bridge.webView.settings)
+                applyBaseSettings(bridge.webView.settings, forBridgeUi = true)
             } catch (e: Exception) {
                 android.util.Log.w("RoostNative", "apply settings to bridge webview", e)
             }
@@ -148,14 +150,22 @@ class RoostNativePlugin : Plugin() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun applyBaseSettings(s: WebSettings) {
+    private fun applyBaseSettings(s: WebSettings, forBridgeUi: Boolean = false) {
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
         s.databaseEnabled = true
         s.allowFileAccess = true
         s.allowContentAccess = true
-        s.loadWithOverviewMode = true
-        s.useWideViewPort = true
+        if (forBridgeUi) {
+            // Interface de l'app : viewport de l'appareil (meta viewport),
+            // surtout pas de dézoom "overview" qui écrase l'UI sur mobile.
+            s.loadWithOverviewMode = false
+            s.useWideViewPort = false
+        } else {
+            // Pages web des onglets : disposition large type navigateur.
+            s.loadWithOverviewMode = true
+            s.useWideViewPort = true
+        }
         s.setSupportZoom(true)
         s.builtInZoomControls = true
         s.displayZoomControls = false
@@ -375,6 +385,36 @@ class RoostNativePlugin : Plugin() {
 
     /* ---------------- Onglets WebView ---------------- */
 
+    private fun tabChromeClient(id: String): WebChromeClient {
+        return object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                super.onReceivedTitle(view, title)
+                notifyTab(id)
+            }
+
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                notifyTab(id, loading = newProgress in 1..99)
+            }
+
+            override fun onReceivedIcon(view: WebView?, icon: android.graphics.Bitmap?) {
+                super.onReceivedIcon(view, icon)
+                if (icon != null) {
+                    try {
+                        val stream = ByteArrayOutputStream()
+                        icon.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
+                        val dataUrl = "data:image/png;base64," +
+                            Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+                        tabs[id]?.faviconDataUrl = dataUrl
+                        notifyTab(id)
+                    } catch (e: Exception) {
+                        android.util.Log.w("RoostNative", "favicon capture failed", e)
+                    }
+                }
+            }
+        }
+    }
+
     @PluginMethod
     fun createTab(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
@@ -385,6 +425,7 @@ class RoostNativePlugin : Plugin() {
         val h = (call.getDouble("height") ?: 0.0).toFloat()
 
         activity.runOnUiThread {
+            try {
             val webView = WebView(activity)
             applyBaseSettings(webView.settings)
             try {
@@ -393,16 +434,7 @@ class RoostNativePlugin : Plugin() {
                 // ignore
             }
             webView.webViewClient = tabClient(id)
-            webView.webChromeClient = object : WebChromeClient() {
-                override fun onReceivedTitle(view: WebView?, title: String?) {
-                    super.onReceivedTitle(view, title)
-                    notifyTab(id)
-                }
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    super.onProgressChanged(view, newProgress)
-                    notifyTab(id, loading = newProgress in 1..99)
-                }
-            }
+            webView.webChromeClient = tabChromeClient(id)
             webView.setDownloadListener(downloadListener(id))
             setBounds(webView, x, y, w, h)
             webView.visibility = View.GONE
@@ -413,6 +445,13 @@ class RoostNativePlugin : Plugin() {
             webView.loadUrl(url)
             val ret = JSObject(); ret.put("ok", true)
             call.resolve(ret)
+            } catch (e: Exception) {
+                android.util.Log.e("RoostNative", "createTab failed", e)
+                val ret = JSObject()
+                ret.put("ok", false)
+                ret.put("error", e.message ?: "erreur inconnue")
+                call.resolve(ret)
+            }
         }
     }
 
@@ -424,6 +463,7 @@ class RoostNativePlugin : Plugin() {
         val w = (call.getDouble("width") ?: 0.0).toFloat()
         val h = (call.getDouble("height") ?: 0.0).toFloat()
         activity.runOnUiThread {
+            try {
             for ((tabId, tab) in tabs) {
                 tab.webView.visibility = if (tabId == id) View.VISIBLE else View.GONE
             }
@@ -434,6 +474,13 @@ class RoostNativePlugin : Plugin() {
             }
             val ret = JSObject(); ret.put("ok", true)
             call.resolve(ret)
+            } catch (e: Exception) {
+                android.util.Log.e("RoostNative", "showTab failed", e)
+                val ret = JSObject()
+                ret.put("ok", false)
+                ret.put("error", e.message ?: "erreur inconnue")
+                call.resolve(ret)
+            }
         }
     }
 
@@ -465,7 +512,13 @@ class RoostNativePlugin : Plugin() {
     fun navigateTab(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
         val url = call.getString("url", "") ?: ""
-        activity.runOnUiThread { tabs[id]?.webView?.loadUrl(url) }
+        activity.runOnUiThread {
+            try {
+                tabs[id]?.webView?.loadUrl(url)
+            } catch (e: Exception) {
+                android.util.Log.e("RoostNative", "navigateTab failed", e)
+            }
+        }
         val ret = JSObject(); ret.put("ok", true)
         call.resolve(ret)
     }
@@ -531,6 +584,7 @@ class RoostNativePlugin : Plugin() {
         o.put("loading", loading ?: wv.progress in 1..99)
         o.put("canGoBack", wv.canGoBack())
         o.put("canGoForward", wv.canGoForward())
+        tab.faviconDataUrl?.let { o.put("favicon", it) }
         notifyListeners("tabUpdated", o)
     }
 
@@ -600,6 +654,45 @@ class RoostNativePlugin : Plugin() {
                     detectStream(url, tab?.webView?.url ?: url)
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: android.webkit.RenderProcessGoneDetail?
+            ): Boolean {
+                // Un renderer qui meurt (page lourde ou hôte agressif) ne doit pas
+                // tuer l'application : on recrée la WebView de l'onglet sur place.
+                android.util.Log.w("RoostNative", "RenderProcessGone tab=$id, recréation")
+                try {
+                    val tab = tabs[id]
+                    val url = tab?.webView?.url ?: "about:blank"
+                    val oldParams = tab?.webView?.layoutParams
+                    tab?.webView?.let {
+                        (it.parent as? ViewGroup)?.removeView(it)
+                        it.destroy()
+                    }
+                    val fresh = WebView(activity)
+                    applyBaseSettings(fresh.settings)
+                    fresh.webViewClient = tabClient(id)
+                    fresh.webChromeClient = tabChromeClient(id)
+                    fresh.setDownloadListener(downloadListener(id))
+                    if (oldParams != null) {
+                        fresh.layoutParams = oldParams
+                    } else {
+                        setBounds(fresh, 0f, 0f, 1f, 1f)
+                    }
+                    fresh.visibility = View.VISIBLE
+                    val frame = activity.window.decorView as? ViewGroup
+                    frame?.addView(fresh)
+                    if (tab != null) {
+                        tabs[id] = TabView(id, fresh, tab.faviconDataUrl)
+                        fresh.loadUrl(url)
+                    }
+                    applyProxyToWebView(fresh)
+                } catch (e: Exception) {
+                    android.util.Log.e("RoostNative", "RenderProcessGone recovery failed", e)
+                }
+                return true
             }
         }
     }

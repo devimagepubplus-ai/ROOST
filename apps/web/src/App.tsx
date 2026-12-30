@@ -9,7 +9,6 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
-  Clapperboard,
   Clock,
   Download,
   ExternalLink,
@@ -18,7 +17,6 @@ import {
   Home,
   Loader2,
   Lock,
-  MonitorPlay,
   Music,
   Play,
   Plus,
@@ -64,26 +62,128 @@ import {
 
 const HOME_URL = 'roost://home';
 
-interface Tile {
-  name: string;
-  desc: string;
-  url: string;
-  color: string;
-  icon: 'play' | 'video' | 'music' | 'radio' | 'globe' | 'clapper';
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
 }
 
-const TILES: Tile[] = [
-  { name: 'YouTube', desc: 'Vidéos & musique', url: 'https://www.youtube.com', color: '#e62117', icon: 'play' },
-  { name: 'Vimeo', desc: 'Courts & créateurs', url: 'https://vimeo.com', color: '#19b7ea', icon: 'video' },
-  { name: 'Dailymotion', desc: 'Vidéos FR & monde', url: 'https://www.dailymotion.com', color: '#0aa0ff', icon: 'play' },
-  { name: 'Twitch', desc: 'Live streaming', url: 'https://www.twitch.tv', color: '#9146ff', icon: 'video' },
-  { name: 'Internet Archive', desc: 'Films & radios libres', url: 'https://archive.org', color: '#222', icon: 'clapper' },
-  { name: 'SoundCloud', desc: 'Audio & podcasts', url: 'https://soundcloud.com', color: '#ff5500', icon: 'music' },
-  { name: 'Mixcloud', desc: 'Sets DJ & radios', url: 'https://www.mixcloud.com', color: '#5000ff', icon: 'music' },
-  { name: 'Radiooooo', desc: 'Radios du monde entier', url: 'https://radiooooo.com', color: '#f5a623', icon: 'radio' },
-  { name: 'Arte Concert', desc: 'Concerts & culture', url: 'https://www.arte.tv/fr/', color: '#30336b', icon: 'clapper' },
-  { name: 'France TV', desc: 'Replay & direct FR', url: 'https://www.france.tv', color: '#e20074', icon: 'play' }
+const AVATAR_COLORS = [
+  '#e62117', '#0aa0ff', '#9146ff', '#2fbf71', '#f5a623',
+  '#ef5350', '#19b7ea', '#8b5cf6', '#ff5500', '#0ea5a4'
 ];
+
+function colorForHost(host: string): string {
+  let h = 0;
+  for (let i = 0; i < host.length; i++) {
+    h = (h * 31 + host.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+/** Favicon du site (capture native) ou avatar-lettré coloré, façon VYPN. */
+function SiteAvatar(props: {
+  url: string;
+  favicon?: string;
+  size?: number;
+  round?: boolean;
+}) {
+  const size = props.size ?? 44;
+  const round = props.round ?? true;
+  const [imgError, setImgError] = useState(false);
+  const host = hostOf(props.url);
+  const letter = (host.charAt(0) || '?').toUpperCase();
+  const radius = round ? '50%' : '12px';
+  if (props.favicon && !imgError) {
+    return (
+      <img
+        className="site-avatar-img"
+        src={props.favicon}
+        alt=""
+        style={{ width: size, height: size, borderRadius: radius }}
+        onError={() => setImgError(true)}
+      />
+    );
+  }
+  return (
+    <span
+      className="site-avatar-letter"
+      aria-hidden
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        background: colorForHost(host),
+        fontSize: Math.max(12, Math.round(size * 0.42))
+      }}
+    >
+      {letter}
+    </span>
+  );
+}
+
+interface HistoryGroup {
+  label: string;
+  entries: HistoryEntry[];
+}
+
+function groupHistory(entries: HistoryEntry[]): HistoryGroup[] {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const weekAgo = startToday - 7 * 86400000;
+  const groups: HistoryGroup[] = [];
+  const push = (label: string, list: HistoryEntry[]) => {
+    if (list.length > 0) groups.push({ label, entries: list });
+  };
+  push("AUJOURD'HUI", entries.filter((e) => e.visitedAt >= startToday));
+  push(
+    '7 DERNIERS JOURS',
+    entries.filter((e) => e.visitedAt < startToday && e.visitedAt >= weekAgo)
+  );
+  push('PLUS ANCIEN', entries.filter((e) => e.visitedAt < weekAgo));
+  return groups;
+}
+
+function formatHistoryTime(ts: number): string {
+  const d = new Date(ts);
+  if (d.toDateString() === new Date().toDateString()) {
+    return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+}
+
+function frequentSites(
+  history: HistoryEntry[],
+  limit = 10
+): Array<{ host: string; url: string; favicon?: string; count: number }> {
+  const map = new Map<string, { host: string; url: string; favicon?: string; count: number }>();
+  for (const e of history) {
+    if (e.url.startsWith('roost://')) continue;
+    const host = hostOf(e.url);
+    if (!host) continue;
+    const cur = map.get(host);
+    if (cur) {
+      cur.count += 1;
+      if (!cur.favicon && e.favicon) cur.favicon = e.favicon;
+    } else {
+      map.set(host, { host, url: e.url, favicon: e.favicon, count: 1 });
+    }
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count).slice(0, limit);
+}
+
+function streamKindIcon(kind: MediaKind) {
+  switch (kind) {
+    case 'audio':
+      return <Music size={42} />;
+    case 'iframe':
+      return <Globe size={42} />;
+    default:
+      return <Play size={42} fill="currentColor" />;
+  }
+}
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -259,10 +359,20 @@ export default function App() {
               id: uid('hist'),
               title: updated.title || updated.url,
               url: updated.url,
+              favicon: updated.favicon,
               visitedAt: Date.now()
             },
             ...h.filter((e) => e.url !== updated.url)
           ].slice(0, 300)
+        );
+      } else if (updated.favicon && updated.url && !isInternal(updated.url)) {
+        // Favicon reçu après la navigation : l'associer à l'entrée d'historique.
+        setHistory((h) =>
+          h.map((e) =>
+            e.url === updated.url && !e.favicon
+              ? { ...e, favicon: updated.favicon }
+              : e
+          )
         );
       }
     };
@@ -397,9 +507,14 @@ export default function App() {
         if (electronRef.current) {
           await electronRef.current.createTab(tab.id, url).catch(() => undefined);
         } else if (nativeRef.current) {
-          await nativeRef.current
+          const res = await nativeRef.current
             .createTab({ id: tab.id, url, ...getBounds() })
-            .catch(() => undefined);
+            .catch(() => null);
+          if (res && res.ok === false) {
+            showToast(
+              "Impossible d'ouvrir la page : moteur WebView indisponible sur cet appareil ?"
+            );
+          }
         }
       }
       return tab.id;
@@ -685,6 +800,21 @@ export default function App() {
         <HomePage
           onOpen={(u) => void openInTab(u)}
           onOpenStream={(raw) => void openManualStream(raw)}
+          onAddShortcut={(raw) => {
+            const url = normalizeUrl(raw);
+            if (isInternal(url)) return;
+            setBookmarks((prev) =>
+              prev.some((b) => b.url === url)
+                ? prev
+                : [
+                    { id: uid('bm'), title: hostOf(url), url, createdAt: Date.now() },
+                    ...prev
+                  ]
+            );
+          }}
+          onRemoveShortcut={(id) =>
+            setBookmarks((prev) => prev.filter((b) => b.id !== id))
+          }
           history={history}
           bookmarks={bookmarks}
           streams={streams}
@@ -1036,6 +1166,8 @@ export default function App() {
 function HomePage(props: {
   onOpen: (url: string) => void;
   onOpenStream: (raw: string) => void;
+  onAddShortcut: (url: string) => void;
+  onRemoveShortcut: (id: string) => void;
   history: HistoryEntry[];
   bookmarks: BookmarkType[];
   streams: DetectedStream[];
@@ -1043,32 +1175,19 @@ function HomePage(props: {
 }) {
   const [query, setQuery] = useState('');
   const [streamUrl, setStreamUrl] = useState('');
+  const [addingShortcut, setAddingShortcut] = useState(false);
+  const [shortcutUrl, setShortcutUrl] = useState('');
 
-  const tileIcon = (icon: Tile['icon']) => {
-    switch (icon) {
-      case 'play':
-        return <Play size={22} fill="currentColor" />;
-      case 'video':
-        return <Video size={22} />;
-      case 'music':
-        return <Music size={22} />;
-      case 'radio':
-        return <Radio size={22} />;
-      case 'clapper':
-        return <Clapperboard size={22} />;
-      default:
-        return <Globe size={22} />;
-    }
-  };
+  const frequent = frequentSites(props.history);
+  const recentGroups = groupHistory(props.history).map((g) => ({
+    ...g,
+    entries: g.entries.slice(0, 4)
+  }));
 
   return (
     <div className="home-page">
-      <div className="home-hero">
+      <div className="home-hero compact">
         <h1>ROOST</h1>
-        <p>
-          Votre navigateur pour contenus mixtes : pages web, HLS, DASH, audio et vidéo —
-          sur PC, Android et Android TV.
-        </p>
         <form
           className="home-search"
           onSubmit={(e) => {
@@ -1090,28 +1209,127 @@ function HomePage(props: {
         </form>
       </div>
 
-      <div className="tiles-grid">
-        {TILES.map((tile) => (
-          <button
-            key={tile.name}
-            className="tile"
-            data-tv-focus
-            onClick={() => props.onOpen(tile.url)}
+      {/* Raccourcis (favoris avec favicons, comme les addons VYPN) */}
+      <div className="home-section">
+        <div className="home-section-head">
+          <Star size={14} fill="currentColor" className="label-icon pink" />
+          RACCOURCIS
+        </div>
+        <div className="shortcut-grid">
+          {props.bookmarks.map((b) => (
+            <div key={b.id} className="shortcut-item">
+              <button
+                className="shortcut-circle"
+                data-tv-focus
+                onClick={() => props.onOpen(b.url)}
+                title={b.title || b.url}
+              >
+                <SiteAvatar url={b.url} favicon={b.favicon} size={62} />
+              </button>
+              <span className="shortcut-label">{hostOf(b.url).toUpperCase()}</span>
+              <button
+                className="shortcut-remove"
+                onClick={() => props.onRemoveShortcut(b.id)}
+                aria-label="Retirer le raccourci"
+                title="Retirer le raccourci"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+          <div className="shortcut-item">
+            <button
+              className="shortcut-circle add"
+              data-tv-focus
+              onClick={() => setAddingShortcut((v) => !v)}
+              title="Ajouter un raccourci"
+              aria-label="Ajouter un raccourci"
+            >
+              <Plus size={26} />
+            </button>
+            <span className="shortcut-label">AJOUTER</span>
+          </div>
+        </div>
+        {addingShortcut && (
+          <form
+            className="stream-form"
+            style={{ marginTop: 16 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (shortcutUrl.trim()) {
+                props.onAddShortcut(shortcutUrl.trim());
+                setShortcutUrl('');
+                setAddingShortcut(false);
+              }
+            }}
           >
-            <span className="tile-icon" style={{ background: tile.color }}>
-              {tileIcon(tile.icon)}
-            </span>
-            <span className="tile-name">{tile.name}</span>
-            <span className="tile-desc">{tile.desc}</span>
-          </button>
-        ))}
+            <input
+              value={shortcutUrl}
+              onChange={(e) => setShortcutUrl(e.target.value)}
+              placeholder="Adresse du site (ex : huhu.to)"
+              data-tv-focus
+              aria-label="Adresse du raccourci"
+            />
+            <button type="submit" className="primary-btn" data-tv-focus>
+              <Plus size={15} /> Ajouter
+            </button>
+          </form>
+        )}
+        {props.bookmarks.length === 0 && !addingShortcut && (
+          <p className="home-hint">
+            Ajoutez vos sites préférés avec le bouton « + » : ils apparaîtront ici
+            avec leur icône, comme les addons de VYPN.
+          </p>
+        )}
       </div>
 
+      {/* Continuer à regarder (flux détectés) */}
+      {props.streams.length > 0 && (
+        <div className="home-section">
+          <div className="home-section-head">
+            <Clock size={14} className="label-icon" />
+            CONTINUER À REGARDER
+          </div>
+          <div className="continue-row">
+            {props.streams.slice(0, 8).map((st) => (
+              <button
+                key={st.id}
+                className="continue-card"
+                data-tv-focus
+                onClick={() => props.onPlayStream(st)}
+                title={st.url}
+              >
+                <span className={`continue-thumb kind-${st.kind}`}>
+                  {streamKindIcon(st.kind)}
+                  <span className="continue-kind">{st.kind.toUpperCase()}</span>
+                </span>
+                <span className="continue-title">
+                  {st.title && st.title !== st.url
+                    ? st.title
+                    : hostOf(st.pageUrl || st.url)}
+                </span>
+                <span className="continue-sub">
+                  {st.kind === 'hls'
+                    ? 'Flux HLS'
+                    : st.kind === 'dash'
+                      ? 'Flux DASH'
+                      : st.kind === 'audio'
+                        ? 'Audio'
+                        : 'Vidéo'}{' '}
+                  · {formatHistoryTime(st.detectedAt)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Lire un flux directement */}
       <div className="home-section">
-        <h2>
-          <MonitorPlay size={18} style={{ verticalAlign: -3, marginRight: 8 }} />
-          Lire un flux directement
-        </h2>
+        <div className="home-section-head">
+          <Play size={14} fill="currentColor" className="label-icon" />
+          LIRE UN FLUX DIRECTEMENT
+        </div>
         <form
           className="stream-form"
           onSubmit={(e) => {
@@ -1132,72 +1350,61 @@ function HomePage(props: {
         </form>
       </div>
 
-      {props.streams.length > 0 && (
+      {/* Sites fréquents (déduits de l'historique, avec favicons) */}
+      {frequent.length > 0 && (
         <div className="home-section">
-          <h2>Flux détectés récemment</h2>
-          <div className="list-panel">
-            {props.streams.slice(0, 5).map((s) => (
-              <button
-                key={s.id}
-                className="list-row"
-                data-tv-focus
-                onClick={() => props.onPlayStream(s)}
-              >
-                <span className="kind-badge">{s.kind.toUpperCase()}</span>
-                <span className="row-main">
-                  <span className="row-title">{s.title || s.url}</span>
-                  <br />
-                  <span className="row-sub">{s.url}</span>
-                </span>
-                <Play size={17} />
-              </button>
+          <div className="home-section-head">
+            <Globe size={14} className="label-icon" />
+            SITES FRÉQUENTS
+          </div>
+          <div className="shortcut-grid">
+            {frequent.map((f) => (
+              <div key={f.host} className="shortcut-item">
+                <button
+                  className="shortcut-circle"
+                  data-tv-focus
+                  onClick={() => props.onOpen(f.url)}
+                  title={f.url}
+                >
+                  <SiteAvatar url={f.url} favicon={f.favicon} size={62} />
+                </button>
+                <span className="shortcut-label">{f.host}</span>
+              </div>
             ))}
           </div>
         </div>
       )}
 
-      {props.bookmarks.length > 0 && (
-        <div className="home-section">
-          <h2>Favoris</h2>
-          <div className="list-panel">
-            {props.bookmarks.slice(0, 8).map((b) => (
-              <button
-                key={b.id}
-                className="list-row"
-                data-tv-focus
-                onClick={() => props.onOpen(b.url)}
-              >
-                <Star size={16} fill="currentColor" style={{ color: '#ffd479' }} />
-                <span className="row-main">
-                  <span className="row-title">{b.title}</span>
-                </span>
-                <ExternalLink size={15} />
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
+      {/* Visités récemment, groupés par période */}
       {props.history.length > 0 && (
         <div className="home-section">
-          <h2>Visités récemment</h2>
-          <div className="list-panel">
-            {props.history.slice(0, 8).map((h) => (
-              <button
-                key={h.id}
-                className="list-row"
-                data-tv-focus
-                onClick={() => props.onOpen(h.url)}
-              >
-                <Clock size={16} style={{ color: 'var(--text-dim)' }} />
-                <span className="row-main">
-                  <span className="row-title">{h.title}</span>
-                  <br />
-                  <span className="row-sub">{h.url}</span>
-                </span>
-              </button>
-            ))}
+          <div className="home-section-head">
+            <Clock size={14} className="label-icon" />
+            VISITÉS RÉCEMMENT
           </div>
+          {recentGroups.map((g) => (
+            <div key={g.label} className="recent-group">
+              <div className="recent-group-title">{g.label}</div>
+              <div className="list-panel">
+                {g.entries.map((h) => (
+                  <button
+                    key={h.id}
+                    className="list-row"
+                    data-tv-focus
+                    onClick={() => props.onOpen(h.url)}
+                  >
+                    <SiteAvatar url={h.url} favicon={h.favicon} size={38} round={false} />
+                    <span className="row-main">
+                      <span className="row-title">{h.title || hostOf(h.url)}</span>
+                      <br />
+                      <span className="row-sub">{hostOf(h.url)}</span>
+                    </span>
+                    <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -1637,6 +1844,7 @@ function HistoryPanel(props: {
   onClearHistory: () => void;
   onClose: () => void;
 }) {
+  const groups = groupHistory(props.history);
   return (
     <>
       <div className="drawer-header">
@@ -1647,14 +1855,17 @@ function HistoryPanel(props: {
       </div>
       <div className="drawer-body">
         <div className="setting-group">
-          <h3>Favoris ({props.bookmarks.length})</h3>
+          <h3>Raccourcis ({props.bookmarks.length})</h3>
           {props.bookmarks.length === 0 ? (
-            <div className="empty-note">Aucun favori. Touchez l'étoile dans la barre d'adresse.</div>
+            <div className="empty-note">
+              Aucun raccourci. Touchez l'étoile dans la barre d'adresse ou « + Ajouter »
+              sur la page d'accueil.
+            </div>
           ) : (
             <div className="list-panel">
               {props.bookmarks.map((b) => (
                 <div key={b.id} className="list-row">
-                  <Star size={16} fill="currentColor" style={{ color: '#ffd479' }} />
+                  <SiteAvatar url={b.url} favicon={b.favicon} size={36} round={false} />
                   <button
                     className="row-main"
                     style={{ textAlign: 'left' }}
@@ -1663,13 +1874,13 @@ function HistoryPanel(props: {
                   >
                     <span className="row-title">{b.title}</span>
                     <br />
-                    <span className="row-sub">{b.url}</span>
+                    <span className="row-sub">{hostOf(b.url)}</span>
                   </button>
                   <button
                     className="icon-btn"
                     style={{ width: 32, height: 32 }}
                     onClick={() => props.onRemoveBookmark(b.id)}
-                    aria-label="Retirer le favori"
+                    aria-label="Retirer le raccourci"
                     data-tv-focus
                   >
                     <Trash2 size={15} />
@@ -1686,26 +1897,29 @@ function HistoryPanel(props: {
             <div className="empty-note">Aucune page visitée pour le moment.</div>
           ) : (
             <>
-              <div className="list-panel">
-                {props.history.slice(0, 80).map((h) => (
-                  <button
-                    key={h.id}
-                    className="list-row"
-                    data-tv-focus
-                    onClick={() => props.onOpen(h.url)}
-                  >
-                    <Clock size={15} style={{ color: 'var(--text-dim)' }} />
-                    <span className="row-main">
-                      <span className="row-title">{h.title}</span>
-                      <br />
-                      <span className="row-sub">{stripTrackingParams(h.url)}</span>
-                    </span>
-                    <span className="row-sub">
-                      {new Date(h.visitedAt).toLocaleDateString('fr-FR')}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {groups.map((g) => (
+                <div key={g.label} className="recent-group">
+                  <div className="recent-group-title">{g.label}</div>
+                  <div className="list-panel">
+                    {g.entries.slice(0, 30).map((h) => (
+                      <button
+                        key={h.id}
+                        className="list-row"
+                        data-tv-focus
+                        onClick={() => props.onOpen(h.url)}
+                      >
+                        <SiteAvatar url={h.url} favicon={h.favicon} size={36} round={false} />
+                        <span className="row-main">
+                          <span className="row-title">{h.title || hostOf(h.url)}</span>
+                          <br />
+                          <span className="row-sub">{hostOf(h.url)}</span>
+                        </span>
+                        <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
               <button className="danger-btn" style={{ marginTop: 14 }} onClick={props.onClearHistory} data-tv-focus>
                 <Trash2 size={15} /> Effacer l'historique
               </button>

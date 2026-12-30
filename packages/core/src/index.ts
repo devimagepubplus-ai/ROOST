@@ -103,6 +103,7 @@ export interface HistoryEntry {
   id: string;
   title: string;
   url: string;
+  favicon?: string;
   visitedAt: number;
 }
 
