@@ -51,7 +51,18 @@ jobs:
           cache: 'npm'
 
       - name: Dépendances npm
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Réparer les binaires 7-Zip (le postinstall de 7zip-bin ne tourne pas sous npm ci)
+        shell: bash
+        run: |
+          set -e
+          for archdir in "$PWD"/node_modules/7zip-bin/*/x64 "$PWD"/node_modules/7zip-bin/*/arm64; do
+            [ -d "$archdir" ] || continue
+            for f in "$archdir"/7za "$archdir"/7za.exe; do
+              [ -f "$f" ] && chmod +x "$f" && echo "7za OK: $f"
+            done
+          done
 
       - name: Compiler le core, l’interface web et le client desktop
         run: npm run build
