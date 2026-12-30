@@ -3,8 +3,12 @@ package com.roost.browser
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -114,12 +118,39 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
+    private fun isTelevision(): Boolean {
+        try {
+            val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+            if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
+        } catch (e: Exception) {
+        }
+        return try {
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun hardenWebView(wv: WebView) {
+        try {
+            wv.setBackgroundColor(Color.parseColor("#0b0e17"))
+        } catch (e: Exception) {
+        }
+        if (isTelevision()) {
+            try {
+                wv.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
     override fun load() {
         super.load()
         diag("load", "plugin chargé")
         try {
             val bridgeWebView = bridge.webView
             applyBaseSettings(bridgeWebView.settings, forBridgeUi = true)
+            hardenWebView(bridgeWebView)
             val client = object : BridgeWebViewClient(bridge) {
                 override fun onReceivedSslError(
                     view: WebView?,
@@ -581,6 +612,7 @@ class RoostNativePlugin : Plugin() {
             diag("createTab", "id=$id url=$url prive=$isPrivate")
             val webView = WebView(activity)
             applyBaseSettings(webView.settings)
+            hardenWebView(webView)
             if (isPrivate) {
                 webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
             }
@@ -854,10 +886,6 @@ class RoostNativePlugin : Plugin() {
 
     private fun setBounds(webView: WebView, xCss: Float, yCss: Float, wCss: Float, hCss: Float) {
         val density = webView.resources.displayMetrics.density
-        val params = FrameLayout.LayoutParams(
-            (wCss * density).toInt().coerceAtLeast(1),
-            (hCss * density).toInt().coerceAtLeast(1)
-        )
         var bridgeLeftPx = 0
         var bridgeTopPx = 0
         try {
@@ -870,8 +898,19 @@ class RoostNativePlugin : Plugin() {
             bridgeTopPx = bLoc[1] - dLoc[1]
         } catch (e: Exception) {
         }
-        params.leftMargin = bridgeLeftPx + (xCss * density).toInt()
-        params.topMargin = bridgeTopPx + (yCss * density).toInt()
+        val leftPx = bridgeLeftPx + (xCss * density).toInt()
+        val topPx = bridgeTopPx + (yCss * density).toInt()
+        var widthPx = (wCss * density).toInt()
+        var heightPx = (hCss * density).toInt()
+        try {
+            val decor = activity.window.decorView
+            if (widthPx < 50) widthPx = (decor.width - leftPx).coerceAtLeast(1)
+            if (heightPx < 50) heightPx = (decor.height - topPx).coerceAtLeast(1)
+        } catch (e: Exception) {
+        }
+        val params = FrameLayout.LayoutParams(widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1))
+        params.leftMargin = leftPx
+        params.topMargin = topPx
         webView.layoutParams = params
     }
 
@@ -982,6 +1021,7 @@ class RoostNativePlugin : Plugin() {
                     }
                     val fresh = WebView(activity)
                     applyBaseSettings(fresh.settings)
+                    hardenWebView(fresh)
                     fresh.webViewClient = tabClient(id)
                     fresh.webChromeClient = tabChromeClient(id)
                     installChromeTapListener(fresh, id)
@@ -995,7 +1035,7 @@ class RoostNativePlugin : Plugin() {
                     val frame = activity.window.decorView as? ViewGroup
                     frame?.addView(fresh)
                     if (tab != null) {
-                        tabs[id] = TabView(id, fresh, tab.faviconDataUrl)
+                        tabs[id] = TabView(id, fresh, tab.faviconDataUrl, tab.isPrivate)
                         fresh.loadUrl(url)
                     }
                     applyProxyToWebView(fresh)

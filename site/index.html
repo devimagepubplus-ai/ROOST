@@ -3,320 +3,66 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#04091a">
-<title>ROOST Browser — Téléchargement (Android, Windows, Linux, macOS, Android TV)</title>
-<meta name="description" content="Téléchargez ROOST Browser pour Android, Android TV, Windows, Linux et macOS : le navigateur bleu pensé pour suivre vos contenus vidéo en continu, avec mises à jour automatiques.">
+<title>ROOST Browser — Téléchargement</title>
 <link rel="icon" type="image/png" href="logo.png">
 <style>
 :root{
-  --bg:#04091a; --bg-soft:#0a1428; --card:#0b1730; --card-2:#0d1c3a;
-  --border:#1b2c52; --border-soft:#162544;
-  --text:#eef4ff; --muted:#93a7cc;
-  --blue:#2f7bff; --cyan:#00c2ff; --blue-deep:#1d5fe0;
-  --radius:18px;
+  --bg:#04091a; --card:#0b1730; --card-2:#0d1c3a; --border:#1d2c4d;
+  --text:#eef3ff; --muted:#9db1d8; --blue:#2f7bff; --cyan:#00c2ff;
+  --radius:16px;
 }
-*{margin:0;padding:0;box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  background:
-    radial-gradient(1100px 520px at 50% -120px, rgba(47,123,255,.28), transparent 60%),
-    radial-gradient(800px 420px at 88% 8%, rgba(0,194,255,.12), transparent 60%),
-    radial-gradient(700px 500px at 8% 30%, rgba(29,95,224,.10), transparent 60%),
-    var(--bg);
-  color:var(--text); line-height:1.55; -webkit-font-smoothing:antialiased;
-  overflow-x:hidden;
-}
-.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-
-/* ---------- Barre supérieure ---------- */
-.topbar{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
-.logo{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:5px;font-size:17px}
-.logo img{width:38px;height:38px;filter:drop-shadow(0 6px 16px rgba(47,123,255,.45))}
-.topbar nav a{color:var(--muted);text-decoration:none;font-size:14px;margin-left:22px}
-.topbar nav a:hover{color:var(--text)}
-@media (max-width:560px){.topbar nav a{margin-left:14px;font-size:13px}}
-
-/* ---------- Hero ---------- */
-.hero{text-align:center;padding:44px 0 12px}
-.hero-logo{width:104px;height:104px;margin:0 auto 22px;filter:drop-shadow(0 18px 44px rgba(47,123,255,.5));animation:floaty 5s ease-in-out infinite}
-@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
-.wordmark{font-size:clamp(58px,12vw,112px);font-weight:900;letter-spacing:12px;line-height:1;
-  background:linear-gradient(115deg,#ffffff 15%,#7db4ff 48%,var(--blue) 72%,var(--cyan));
-  -webkit-background-clip:text;background-clip:text;color:transparent}
-.tagline{color:var(--muted);font-size:clamp(16px,2.6vw,21px);margin-top:16px;max-width:640px;margin-left:auto;margin-right:auto}
-.hero-cta{margin-top:34px}
-.btn-main{display:inline-block;background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff;font-weight:700;
-  font-size:17px;padding:16px 36px;border-radius:999px;text-decoration:none;
-  box-shadow:0 12px 34px rgba(47,123,255,.45);transition:transform .15s ease,box-shadow .15s ease}
-.btn-main:hover{transform:translateY(-2px);box-shadow:0 16px 42px rgba(0,194,255,.5)}
-.hero-note{color:var(--muted);font-size:13px;margin-top:14px}
-.hero-note b{color:#bcd7ff;font-weight:600}
-
-/* ---------- Aperçu (maquettes) ---------- */
-.preview{padding:52px 0 8px}
-.preview h3{font-size:26px;text-align:center;margin-bottom:8px}
-.preview .sub{text-align:center;color:var(--muted);font-size:15px;margin-bottom:34px}
-.mocks{display:flex;gap:34px;align-items:flex-end;justify-content:center;flex-wrap:wrap}
-.mock-col{display:flex;flex-direction:column;align-items:center;gap:14px}
-.mock-caption{color:var(--muted);font-size:13.5px;text-align:center;max-width:340px}
-.mock-caption b{color:#bcd7ff}
-
-/* Fenêtre desktop */
-.mock-window{width:min(640px,94vw);background:#0a1322;border:1px solid var(--border);border-radius:16px;
-  box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(47,123,255,.08),0 0 90px rgba(47,123,255,.14);overflow:hidden}
-.mock-chrome{display:flex;align-items:center;gap:8px;background:#0d1830;padding:9px 12px;border-bottom:1px solid var(--border-soft)}
-.dot{width:11px;height:11px;border-radius:50%;flex:none}
-.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
-.mock-tab{display:flex;align-items:center;gap:7px;background:#132242;color:#cfe2ff;font-size:12px;
-  padding:6px 12px;border-radius:9px 9px 0 0;margin-left:10px;max-width:240px;white-space:nowrap;overflow:hidden}
-.mock-tab i{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));flex:none}
-.mock-plus{color:var(--muted);font-size:16px;margin-left:2px}
-.mock-tools{display:flex;align-items:center;gap:14px;background:#0d1830;padding:8px 14px;border-bottom:1px solid var(--border-soft);color:#8ea6cf;font-size:15px}
-.mock-addr{flex:1;display:flex;align-items:center;gap:8px;background:#0a1428;border:1px solid var(--border-soft);
-  border-radius:999px;padding:7px 16px;color:#dbe9ff;font-size:13.5px}
-.mock-addr svg{width:12px;height:12px;flex:none}
-.mock-addr .star{margin-left:auto;color:#8ea6cf}
-.mock-page{padding:22px 26px 26px;background:radial-gradient(600px 300px at 50% 0%,#0e1d3d,#0a1322)}
-.poster{position:relative;aspect-ratio:16/8.2;border-radius:12px;overflow:hidden;
-  background:
-    radial-gradient(420px 200px at 28% 18%, rgba(125,211,252,.35), transparent 60%),
-    radial-gradient(380px 220px at 78% 82%, rgba(47,123,255,.4), transparent 60%),
-    linear-gradient(135deg,#123a6e 0%,#0b2a52 45%,#071a38 100%);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.poster::after{content:"";position:absolute;inset:0;background:
-  repeating-linear-gradient(115deg,transparent 0 90px,rgba(255,255,255,.025) 90px 92px)}
-.play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;
-  background:rgba(6,16,36,.55);border:1.5px solid rgba(255,255,255,.85);backdrop-filter:blur(3px)}
-.play::before{content:"";position:absolute;left:24px;top:19px;border-style:solid;border-width:13px 0 13px 20px;
-  border-color:transparent transparent transparent #fff}
-.poster .rewind{position:absolute;right:14px;bottom:38px;color:#fff;font-size:11px;font-weight:700;
-  background:rgba(0,0,0,.45);padding:3px 8px;border-radius:999px}
-.progress{position:absolute;left:0;right:0;bottom:0;height:22px;display:flex;align-items:flex-end;padding:0 14px 7px}
-.progress::before{content:"";position:absolute;left:0;right:0;bottom:7px;height:4px;background:rgba(255,255,255,.25);border-radius:2px}
-.progress i{display:block;height:4px;width:38%;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:2px;position:relative;z-index:1}
-.skl{height:11px;border-radius:6px;background:#1b2c52;margin-top:16px}
-.skl.w70{width:68%}.skl.w45{width:43%}
-.chanrow{display:flex;align-items:center;gap:10px;margin-top:16px}
-.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));flex:none}
-.skl.inline{width:110px;margin-top:0}
-
-/* Téléphone */
-.mock-phone{width:208px;background:#050b18;border:1px solid var(--border);border-radius:34px;padding:12px 10px 16px;
-  box-shadow:0 30px 70px rgba(0,0,0,.55),0 0 70px rgba(47,123,255,.16);position:relative}
-.mock-notch{width:74px;height:16px;background:#000;border-radius:0 0 10px 10px;margin:-12px auto 10px}
-.phone-bar{display:flex;align-items:center;gap:7px;padding:2px 2px 10px}
-.pbtn{width:30px;height:30px;border-radius:50%;background:#132242;color:#cfe2ff;display:flex;align-items:center;justify-content:center;
-  font-size:13px;flex:none;border:1px solid var(--border-soft)}
-.pbtn.badge{font-weight:700;font-size:12px}
-.paddr{flex:1;background:#132242;border:1px solid var(--border-soft);border-radius:999px;color:#dbe9ff;
-  font-size:12px;padding:7px 0;text-align:center;white-space:nowrap;overflow:hidden}
-.phone-video{position:relative;aspect-ratio:16/10.5;border-radius:10px;overflow:hidden;margin:0 2px;
-  background:
-    radial-gradient(200px 120px at 30% 20%, rgba(125,211,252,.4), transparent 60%),
-    linear-gradient(150deg,#123a6e,#071a38 70%)}
-.phone-video .play{width:46px;height:46px}
-.phone-video .play::before{left:17px;top:13px;border-width:10px 0 10px 16px}
-.phone-video .rewind{position:absolute;right:8px;bottom:8px;color:#fff;font-size:10px;font-weight:700;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:999px}
-.phone-black{height:64px;margin:10px 2px 0;border-radius:10px;background:#02050d;display:flex;align-items:center;justify-content:center;
-  color:#54709e;font-size:11px;letter-spacing:.4px;text-align:center;padding:0 10px}
-
-/* Pastilles flottantes */
-.chips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:30px}
-.chip{background:rgba(13,28,58,.8);border:1px solid var(--border);color:#bcd7ff;font-size:13px;font-weight:600;
-  padding:8px 16px;border-radius:999px;backdrop-filter:blur(4px)}
-
-/* ---------- Cartes plateformes ---------- */
-.platforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;padding:44px 0 8px}
-.card{background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--border);border-radius:var(--radius);
-  padding:28px 24px;position:relative;transition:border-color .2s ease,transform .2s ease}
-.card:hover{transform:translateY(-3px)}
-.card.recommended{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 16px 40px rgba(47,123,255,.25)}
-.badge{display:none;position:absolute;top:-11px;right:18px;background:linear-gradient(135deg,var(--blue),var(--cyan));
-  color:#fff;font-size:11px;font-weight:700;letter-spacing:.4px;padding:4px 12px;border-radius:999px}
-.card.recommended .badge{display:inline-block}
-.card h2{font-size:21px;margin-bottom:4px;display:flex;align-items:center;gap:10px}
-.card .sub{color:var(--muted);font-size:14px;margin-bottom:18px}
-.card .icon{font-size:24px}
-.dl{display:block;text-align:center;background:var(--bg-soft);border:1px solid var(--border);color:var(--text);font-weight:600;
-  padding:13px 16px;border-radius:12px;text-decoration:none;margin-bottom:10px;transition:background .15s ease,border-color .15s ease}
-.dl:hover{border-color:var(--blue);background:#10234a}
-.dl.primary{background:linear-gradient(135deg,var(--blue),var(--cyan));border:none;color:#fff}
-.dl.primary:hover{filter:brightness(1.1)}
-.dl small{display:block;font-weight:400;font-size:12px;opacity:.8;margin-top:2px}
-.install-note{color:var(--muted);font-size:12.5px;margin-top:12px}
-
-/* ---------- Fonctionnalités ---------- */
-.features{padding:56px 0 10px}
-.features h3{font-size:25px;text-align:center;margin-bottom:26px}
-.feat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
-.feat{background:var(--bg-soft);border:1px solid var(--border-soft);border-radius:14px;padding:18px;transition:border-color .2s ease}
-.feat:hover{border-color:var(--border)}
-.feat b{display:block;margin-bottom:5px;font-size:15px}
-.feat span{color:var(--muted);font-size:13.5px}
-
-footer{border-top:1px solid var(--border-soft);margin-top:56px;padding:26px 0 34px;color:var(--muted);font-size:13.5px;text-align:center}
-footer a{color:#7db4ff}
-footer a:hover{color:var(--text)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55%);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+.wrap{max-width:880px;margin:0 auto;padding:40px 20px 60px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:14px;margin-bottom:36px;text-align:center}
+.brand img{width:88px;height:88px}
+.brand .name{font-size:26px;font-weight:800;letter-spacing:8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--border);border-radius:var(--radius);padding:26px 22px}
+.card.recommended{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue),0 10px 34px rgba(47,123,255,.28)}
+.card h2{font-size:19px;margin-bottom:18px}
+.dl{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:#fff;font-weight:700;font-size:15px;text-align:center;
+  padding:14px 18px;border-radius:12px;background:linear-gradient(135deg,var(--blue),var(--cyan));margin-bottom:10px}
+.dl:last-child{margin-bottom:0}
+.dl small{font-weight:500;font-size:12px;opacity:.85}
+.dl:not(.primary){background:transparent;border:1px solid var(--border);color:var(--muted)}
+.dl:hover{filter:brightness(1.12)}
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div class="brand">
+    <img src="logo.png" alt="ROOST">
+    <div class="name">ROOST</div>
+  </div>
 
-  <header class="topbar">
-    <div class="logo">
-      <img src="logo.png" alt="ROOST">
-      ROOST
-    </div>
-    <nav>
-      <a href="#apercu">Aperçu</a>
-      <a href="#telecharger">Télécharger</a>
-      <a href="#fonctionnalites">Fonctionnalités</a>
-      <a href="https://github.com/devimagepubplus-ai/ROOST" target="_blank" rel="noopener">GitHub</a>
-    </nav>
-  </header>
-
-  <section class="hero">
-    <img class="hero-logo" src="logo.png" alt="Logo ROOST Browser">
-    <div class="wordmark">ROOST</div>
-    <p class="tagline">Le navigateur bleu pensé pour suivre vos contenus vidéo, en continu, partout — avec des mises à jour entièrement automatiques.</p>
-    <div class="hero-cta">
-      <a class="btn-main" id="mainCta" href="#telecharger">Télécharger ROOST</a>
-      <p class="hero-note" id="mainNote">Android · Android TV · Windows · Linux · macOS</p>
-    </div>
-  </section>
-
-  <section class="preview" id="apercu">
-    <h3>Aperçu</h3>
-    <p class="sub">Le même ROOST partout : desktop, téléphone, TV.</p>
-    <div class="mocks">
-
-      <div class="mock-col">
-        <div class="mock-window">
-          <div class="mock-chrome">
-            <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-            <span class="mock-tab"><i></i>duckduckgo.com/?q=jumia</span>
-            <span class="mock-plus">+</span>
-          </div>
-          <div class="mock-tools">
-            <span>‹</span><span>›</span><span>↻</span><span>⌂</span>
-            <span class="mock-addr">
-              
-              duckduckgo.com
-              <span class="star">☆</span>
-            </span>
-            <span>＋</span><span>⛨</span><span>⋮</span>
-          </div>
-          <div class="mock-page">
-            <div class="poster">
-              <span class="play"></span>
-              <span class="rewind">−10s</span>
-              <div class="progress"><i></i></div>
-            </div>
-            <div class="skl w70"></div>
-            <div class="skl w45"></div>
-            <div class="chanrow"><span class="avatar"></span><span class="skl inline"></span></div>
-          </div>
-        </div>
-        <p class="mock-caption"><b>Sur ordinateur</b> — onglets, barre d’adresse et lecture vidéo plein écran sans aucun élément parasite.</p>
-      </div>
-
-      <div class="mock-col">
-        <div class="mock-phone">
-          <div class="mock-notch"></div>
-          <div class="phone-bar">
-            <span class="pbtn">⌂</span>
-            <span class="paddr">huhu.to</span>
-            <span class="pbtn badge">2</span>
-            <span class="pbtn">+</span>
-            <span class="pbtn">⛨</span>
-            <span class="pbtn">⋮</span>
-          </div>
-          <div class="phone-video">
-            <span class="play"></span>
-            <span class="rewind">−10s</span>
-          </div>
-          <div class="phone-black">Pendant la vidéo, la barre de navigation<br>disparaît complètement</div>
-        </div>
-        <p class="mock-caption"><b>Sur téléphone</b> — tirer vers le bas recharge la page ; en vidéo, plus aucune barre ne gêne l’écran.</p>
-      </div>
-
-    </div>
-    <div class="chips">
-      <span class="chip">🕶️ Navigation privée</span>
-      <span class="chip">🔄 Mises à jour automatiques</span>
-      <span class="chip">📺 Android TV détectée automatiquement</span>
-      <span class="chip">↕️ Restauration de session</span>
-    </div>
-  </section>
-
-  <section class="platforms" id="telecharger">
-
+  <div class="cards">
     <article class="card" id="card-android">
-      <span class="badge">Pour votre appareil</span>
-      <h2><span class="icon">📱</span> Android &amp; Android TV</h2>
-      <p class="sub">Téléphone, tablette et TV — même fichier, le mode TV se détecte tout seul.</p>
+      <h2>📱 Android &amp; Android TV</h2>
       <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-28/ROOST-Browser-debug.apk">Télécharger l’APK<small>ROOST-Browser-debug.apk</small></a>
-      <p class="install-note">Installation : autorisez les « sources inconnues » sur l’appareil, puis ouvrez le fichier téléchargé. Sur Android TV : adb install ou clé USB.</p>
     </article>
 
     <article class="card" id="card-windows">
-      <span class="badge">Pour votre appareil</span>
-      <h2><span class="icon">🪟</span> Windows</h2>
-      <p class="sub">Windows 10 et 11 — installeur complet en un clic.</p>
+      <h2>🪟 Windows</h2>
       <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-Setup-1.0.25.exe">Télécharger pour Windows<small>ROOST-Browser-Setup-1.0.25.exe</small></a>
-      <p class="install-note">Installeur non signé : si SmartScreen avertit, cliquez « Informations complémentaires » puis « Exécuter ».</p>
     </article>
 
     <article class="card" id="card-linux">
-      <span class="badge">Pour votre appareil</span>
-      <h2><span class="icon">🐧</span> Linux</h2>
-      <p class="sub">Ubuntu, Debian et la plupart des distributions.</p>
-      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-x86_64.AppImage">AppImage (portable)<small>ROOST-Browser-1.0.25-x86_64.AppImage</small></a>
+      <h2>🐧 Linux</h2>
+      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-x86_64.AppImage">AppImage<small>ROOST-Browser-1.0.25-x86_64.AppImage</small></a>
       <a class="dl" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-amd64.deb">Paquet .deb<small>ROOST-Browser-1.0.25-amd64.deb</small></a>
-      <p class="install-note">AppImage : rendez le fichier exécutable (<code>chmod +x</code>) puis lancez-le. Ou installez le paquet .deb.</p>
     </article>
 
     <article class="card" id="card-mac">
-      <span class="badge">Pour votre appareil</span>
-      <h2><span class="icon">🍎</span> macOS</h2>
-      <p class="sub">Mac Apple Silicon (M1, M2, M3…) — image disque .dmg.</p>
+      <h2>🍎 macOS</h2>
       <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-arm64.dmg">Télécharger pour macOS<small>ROOST-Browser-1.0.25-arm64.dmg</small></a>
-      <p class="install-note">Non signé : au premier lancement, faites un clic droit sur ROOST → « Ouvrir » pour passer le Gatekeeper, puis glissez l’app dans Applications.</p>
     </article>
-
-  </section>
-
-  <section class="features" id="fonctionnalites">
-    <h3>Conçu pour la lecture continue</h3>
-    <div class="feat-grid">
-      <div class="feat"><b>📺 Longues sessions</b><span>Optimisé pour rester ouvert des heures sur vos chaînes et vos contenus.</span></div>
-      <div class="feat"><b>✨ Plein écran propre</b><span>Pendant une vidéo, la barre de navigation disparaît complètement — même au toucher de l’écran. Hors vidéo, elle reste toujours visible.</span></div>
-      <div class="feat"><b>🗂️ Onglets &amp; session</b><span>Fermez l’app en plein milieu d’une page : elle vous attend exactement où vous étiez.</span></div>
-      <div class="feat"><b>🕶️ Navigation privée</b></div>
-      <div class="feat"><b>🔄 Mises à jour automatiques</b><span>À chaque lancement, l’app vérifie et se met à jour toute seule si une nouvelle version existe — sans rien vous demander.</span></div>
-      <div class="feat"><b>📺 Android TV</b><span>Le mode TV s’active automatiquement sur les grands écrans et les box TV.</span></div>
-    </div>
-  </section>
-
-  <footer>
-    <p>ROOST Browser — versions de test publiques. Code source et historique des versions sur <a href="https://github.com/devimagepubplus-ai/ROOST" target="_blank" rel="noopener">GitHub</a>.</p>
-    <p style="margin-top:6px;">Une autre plateforme ? <a href="https://github.com/devimagepubplus-ai/ROOST/releases" target="_blank" rel="noopener">Voir toutes les versions</a></p>
-  </footer>
-
+  </div>
 </div>
 
 <script>
 (function () {
-  var LINKS = {
-    android: "https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-28/ROOST-Browser-debug.apk",
-    windows: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-Setup-1.0.25.exe",
-    appimage: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-x86_64.AppImage",
-    deb: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-amd64.deb",
-    mac: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-24/ROOST-Browser-1.0.25-arm64.dmg",
-    releases: "https://github.com/devimagepubplus-ai/ROOST/releases"
-  };
-
   var ua = navigator.userAgent || "";
   var platform = (navigator.platform || "").toLowerCase();
   var os = "autre";
@@ -324,42 +70,13 @@ footer a:hover{color:var(--text)}
   else if (/win/i.test(platform) || /windows/i.test(ua)) os = "windows";
   else if (/linux/i.test(platform) || /x11/i.test(ua)) os = "linux";
   else if (/mac/i.test(platform)) os = "mac";
-
-  var cta = document.getElementById("mainCta");
-  var note = document.getElementById("mainNote");
-
-  function highlight(cardId) {
-    var card = document.getElementById(cardId);
-    if (card) card.classList.add("recommended");
-  }
-
-  if (os === "android") {
-    cta.href = LINKS.android;
-    cta.textContent = "Télécharger pour Android";
-    note.textContent = "APK pour téléphone, tablette et Android TV";
-    highlight("card-android");
-  } else if (os === "windows") {
-    cta.href = LINKS.windows;
-    cta.textContent = "Télécharger pour Windows";
-    note.textContent = "Installeur Windows 10 / 11";
-    highlight("card-windows");
-  } else if (os === "linux") {
-    cta.href = LINKS.appimage;
-    cta.textContent = "Télécharger pour Linux";
-    note.textContent = "AppImage portable — ou paquet .deb ci-dessous";
-    highlight("card-linux");
-  } else if (os === "mac") {
-    cta.href = LINKS.mac;
-    cta.textContent = "Télécharger pour macOS";
-    note.textContent = "Image .dmg pour Mac Apple Silicon";
-    highlight("card-mac");
-  }
+  var map = { android: "card-android", windows: "card-windows", linux: "card-linux", mac: "card-mac" };
+  var card = document.getElementById(map[os]);
+  if (card) card.classList.add("recommended");
 })();
 </script>
 
 <script>
-// Liens toujours à jour : on résout la dernière release au chargement
-// (repli automatique sur les liens intégrés si le réseau ne répond pas).
 (function () {
   function setAsset(cardId, index, ext, rel) {
     if (!rel || !rel.assets) return;
@@ -372,21 +89,13 @@ footer a:hover{color:var(--text)}
     if (!card) return;
     var links = card.querySelectorAll('.dl');
     if (links[index]) links[index].href = found.browser_download_url;
-    return found.browser_download_url;
   }
   function apply(andr, desk) {
-    var apkUrl = setAsset('card-android', 0, '.apk', andr);
-    var exeUrl = setAsset('card-windows', 0, '.exe', desk);
-    var appUrl = setAsset('card-linux', 0, '.appimage', desk);
+    setAsset('card-android', 0, '.apk', andr);
+    setAsset('card-windows', 0, '.exe', desk);
+    setAsset('card-linux', 0, '.appimage', desk);
     setAsset('card-linux', 1, '.deb', desk);
-    var dmgUrl = setAsset('card-mac', 0, '.dmg', desk);
-    var cta = document.getElementById('mainCta');
-    if (!cta) return;
-    var href = (cta.getAttribute('href') || '').toLowerCase();
-    if (href.endsWith('.apk') && apkUrl) cta.href = apkUrl;
-    else if (href.endsWith('.exe') && exeUrl) cta.href = exeUrl;
-    else if (href.endsWith('.appimage') && appUrl) cta.href = appUrl;
-    else if (href.endsWith('.dmg') && dmgUrl) cta.href = dmgUrl;
+    setAsset('card-mac', 0, '.dmg', desk);
   }
   fetch('https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30', {
     headers: { Accept: 'application/vnd.github+json' }
