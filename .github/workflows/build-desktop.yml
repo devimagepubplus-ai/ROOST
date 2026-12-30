@@ -48,25 +48,26 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Dépendances npm
         run: npm ci --ignore-scripts
 
-      - name: Réparer les binaires 7-Zip (le postinstall de 7zip-bin ne tourne pas sous npm ci)
+      - name: Réparer les binaires 7-Zip (extraction directe si npm ci les a omis)
         shell: bash
         run: |
           set -e
-          for archdir in "$PWD"/node_modules/7zip-bin/*/x64 "$PWD"/node_modules/7zip-bin/*/arm64; do
-            [ -d "$archdir" ] || continue
-            for f in "$archdir"/7za "$archdir"/7za.exe; do
-              [ -f "$f" ] && chmod +x "$f" && echo "7za OK: $f"
-            done
-          done
-          echo "--- contenu de 7zip-bin ---"
-          find node_modules/7zip-bin -maxdepth 3 2>&1 | head -40 | while IFS= read -r line; do echo "::warning::$line"; done
-          ls -la node_modules/7zip-bin/win/x64 node_modules/7zip-bin/linux/x64 2>&1 | while IFS= read -r line; do echo "::warning::$line"; done
-          npm ls 7zip-bin 2>&1 | head -5 | while IFS= read -r line; do echo "::warning::$line"; done
+          echo "::warning::7ZA_AVANT linux=$(test -f node_modules/7zip-bin/linux/x64/7za && echo OK || echo MANQUANT) win=$(test -f node_modules/7zip-bin/win/x64/7za.exe && echo OK || echo MANQUANT) mac=$(test -f node_modules/7zip-bin/mac/x64/7za && echo OK || echo MANQUANT)"
+          ZVER=$(node -p "require('./node_modules/7zip-bin/package.json').version" 2>/dev/null || echo 5.2.0)
+          if [ ! -f node_modules/7zip-bin/linux/x64/7za ] || [ ! -f node_modules/7zip-bin/win/x64/7za.exe ] || [ ! -f node_modules/7zip-bin/mac/x64/7za ]; then
+            echo "7za manquant apres npm ci : extraction directe du tarball $ZVER"
+            rm -rf /tmp/z7fix && mkdir -p /tmp/z7fix
+            (cd /tmp/z7fix && npm pack "7zip-bin@$ZVER" >/dev/null 2>&1 && tar -xzf "7zip-bin-$ZVER.tgz")
+            cp -r /tmp/z7fix/package/. node_modules/7zip-bin/
+          fi
+          chmod +x node_modules/7zip-bin/linux/x64/7za node_modules/7zip-bin/linux/arm64/7za node_modules/7zip-bin/mac/x64/7za node_modules/7zip-bin/mac/arm64/7za 2>/dev/null || true
+          echo "::warning::7ZA_APRES linux=$(test -f node_modules/7zip-bin/linux/x64/7za && echo OK || echo MANQUANT) win=$(test -f node_modules/7zip-bin/win/x64/7za.exe && echo OK || echo MANQUANT) mac=$(test -f node_modules/7zip-bin/mac/x64/7za && echo OK || echo MANQUANT)"
+          test -f node_modules/7zip-bin/linux/x64/7za
+          test -f node_modules/7zip-bin/win/x64/7za.exe
 
       - name: Compiler le core, l’interface web et le client desktop
         run: npm run build
