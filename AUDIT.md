@@ -25,7 +25,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 16 | Adaptation à l'écran du téléphone ; valider une URL ne ferme plus l'app | ✅ (crash corrigé depuis test-13, confirmé par l'utilisateur) |
 | 17 | Site de téléchargement hébergé sur **Vercel**, toutes plateformes avec liens directs | ✅ https://roost-browser.vercel.app |
 | 18 | Lecture audio/vidéo en arrière-plan | ❌ **Retirée (test-20)** à la demande de l'utilisateur : la lecture se met en pause au changement d'onglet et à la sortie de l'app |
-| 19 | Mises à jour fluides des apps installées + liens du site toujours récents | ✅ (depuis test-21/test-13) : l’app vérifie discrètement (1×/24 h) la dernière release et propose la mise à jour ; le site résout la dernière release à chaque visite. Nécessite le dépôt public pour l’API GitHub (sinon inactif, sans erreur) |
+| 19 | Mises à jour fluides des apps installées + liens du site toujours récents | ✅ (depuis test-21/test-13) : l’app vérifie discrètement (1×/24 h) la dernière release et propose la mise à jour ; le site résout la dernière release à chaque visite. Actif depuis que le dépôt est public (30/12/2026) |
 | 20 | « Aucun lien ne fonctionne sur PC/Linux », navigation privée inactive, barre visible pendant les vidéos | ✅ corrigé (`desktop-test-14` / `android-test-22`) : la vérification de certificat Electron rejetait **tous** les certificats HTTPS (`callback(-2)` signifie « rejeter ») — correction + journaux de chargement permanents ; vraie navigation privée (session éphémère Electron, WebView sans cache Android, historique/restauration ignorés, badge œil) ; plein écran vidéo desktop = barre en `display:none`, aucun espace réservé ; **test fumée CI** (`apps/desktop/scripts/smoke.mjs`) qui lance l’application réelle — y compris l’AppImage packagée sous Linux — et vérifie le chargement d’une page avant publication (best-effort Windows/macOS) |
 
 ## Builds & publication
@@ -37,6 +37,6 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 ## Limites connues
 
 - Les installeurs/APK sont des **builds de test non signés** : SmartScreen (Windows) et « sources inconnues » (Android) avertiront au premier lancement.
-- Le dépôt GitHub est **privé** : les liens de téléchargement (site Vercel inclus) exigent un compte GitHub ayant accès au dépôt. Le rendre public (réglage manuel dans GitHub) activerait aussi les téléchargements directs pour tous et la vérification automatique des mises à jour dans l’app.
+- Le dépôt GitHub est **public** (30/12/2026) : téléchargements directs sans compte depuis le site et les liens de release, et vérification automatique des mises à jour dans l’app active.
 - L'aperçu des onglets utilise le favicon du site (pas de capture d'écran de la page).
 - Diagnostic intégré : Réglages → Diagnostic → « Générer le journal » (journal JS + journal natif Android).

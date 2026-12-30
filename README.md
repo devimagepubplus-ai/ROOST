@@ -97,11 +97,10 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
   https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-14/ROOST-Browser-1.0.0-arm64.dmg
 - **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
-> Le dépôt est privé : les liens de téléchargement exigent un compte GitHub
-> ayant accès au dépôt. Le rendre public (Settings → Danger Zone → Change
-> visibility) activerait en plus les téléchargements directs pour tous, les
-> liens du site toujours à jour, et la vérification automatique des mises à
-> jour dans l’app (bannière discrète une fois par jour).
+> Le dépôt est **public** : les téléchargements directs fonctionnent sans
+> compte GitHub (site, TV, second PC, etc.), les liens du site pointent
+> toujours sur la dernière release, et l’app vérifie automatiquement ses
+> mises à jour (bannière discrète une fois par jour).
 > Android : autorisez « Installer depuis des sources inconnues », puis ouvrez
 > l’APK. Android TV : `adb install ROOST-Browser-debug.apk` ou clé USB.
 > Windows : installeur non signé — SmartScreen peut avertir (« Informations
