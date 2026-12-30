@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   EyeOff,
@@ -21,6 +22,7 @@ import {
   Home,
   Loader2,
   MapPin,
+  Minus,
   MoreVertical,
   Music,
   Play,
@@ -33,6 +35,7 @@ import {
   Smartphone,
   ShieldCheck,
   Star,
+  Square,
   Trash2,
   Tv,
   Video,
@@ -306,6 +309,7 @@ type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 't
 
 export default function App() {
   const electronRef = useRef<ElectronBridge | null>(getElectronBridge());
+  const [winMaximized, setWinMaximized] = useState(false);
   const nativeRef = useRef(getNativePlugin());
   const tabsRef = useRef<RoostTab[]>([]);
   const addressRef = useRef<HTMLInputElement | null>(null);
@@ -544,6 +548,7 @@ export default function App() {
       );
       cleanups.push(b.onFullscreenEnter(handleFullscreenEnter));
       cleanups.push(b.onFullscreenExit(handleFullscreenExit));
+      cleanups.push(b.onWindowMaximizedChange(setWinMaximized));
     } else if (nativeRef.current) {
       const p = nativeRef.current;
       void p.addListener('tabUpdated', handleTabUpdated).then((h) =>
@@ -1152,7 +1157,18 @@ export default function App() {
 
   return (
     <div className={`app ${chromeVisible ? '' : 'chrome-hidden-app'}`}>
-      <div className="tabs-bar">
+      <div
+        className="tabs-bar"
+        onDoubleClick={(e) => {
+          if (e.target !== e.currentTarget) return;
+          void electronRef.current
+            ?.windowToggleMaximize()
+            .then((m) => {
+              if (typeof m === 'boolean') setWinMaximized(m);
+            })
+            .catch(() => undefined);
+        }}
+      >
         {tabs.map((tab) => (
           <div
             key={tab.id}
@@ -1198,6 +1214,41 @@ export default function App() {
         >
           <Plus size={19} />
         </button>
+        {electronRef.current && (
+          <div className="win-controls">
+            <button
+              className="win-btn"
+              data-tv-focus
+              aria-label="Réduire"
+              onClick={() => electronRef.current?.windowMinimize()}
+            >
+              <Minus size={16} />
+            </button>
+            <button
+              className="win-btn"
+              data-tv-focus
+              aria-label={winMaximized ? 'Restaurer' : 'Agrandir'}
+              onClick={() => {
+                void electronRef.current
+                  ?.windowToggleMaximize()
+                  .then((m) => {
+                    if (typeof m === 'boolean') setWinMaximized(m);
+                  })
+                  .catch(() => undefined);
+              }}
+            >
+              {winMaximized ? <Copy size={13} /> : <Square size={13} />}
+            </button>
+            <button
+              className="win-btn win-btn-close"
+              data-tv-focus
+              aria-label="Fermer"
+              onClick={() => electronRef.current?.windowClose()}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="toolbar">

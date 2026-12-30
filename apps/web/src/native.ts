@@ -28,6 +28,10 @@ export interface ElectronBridge {
   reload(id: string): Promise<void>;
   stop(id: string): Promise<void>;
   download(url: string): Promise<void>;
+  windowMinimize(): void;
+  windowToggleMaximize(): Promise<boolean>;
+  windowClose(): void;
+  onWindowMaximizedChange(cb: (maximized: boolean) => void): () => void;
   onTabUpdated(cb: (tab: RoostTab) => void): () => void;
   onStreamDetected(cb: (stream: DetectedStream) => void): () => void;
   onDownloadUpdated(cb: (item: DownloadItem) => void): () => void;

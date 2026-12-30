@@ -83,6 +83,43 @@ textarea {
   overflow-x: auto;
   overflow-y: hidden;
   flex-shrink: 0;
+  -webkit-app-region: drag;
+}
+
+.tabs-bar .tab,
+.tabs-bar button,
+.tabs-bar .win-controls {
+  -webkit-app-region: no-drag;
+}
+
+.win-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  flex-shrink: 0;
+}
+
+.win-btn {
+  width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0;
+}
+
+.win-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.win-btn-close:hover {
+  background: #e81123;
+  color: #ffffff;
 }
 
 .tab {

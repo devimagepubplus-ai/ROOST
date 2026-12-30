@@ -907,6 +907,7 @@ function createWindow(): BrowserWindow {
     minWidth: 720,
     minHeight: 480,
     title: 'ROOST Browser',
+    frame: false,
     backgroundColor: '#0b0e17',
     autoHideMenuBar: true,
     webPreferences: {
@@ -948,6 +949,9 @@ function createWindow(): BrowserWindow {
     const indexPath = candidates.find((c) => fs.existsSync(c)) ?? candidates[1];
     void win.loadFile(indexPath);
   }
+
+  win.on('maximize', () => win.webContents.send('roost://window-maximized', true));
+  win.on('unmaximize', () => win.webContents.send('roost://window-maximized', false));
 
   win.on('resize', () => {
     const view = activeViewId ? views.get(activeViewId) : undefined;

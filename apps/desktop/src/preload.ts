@@ -52,5 +52,7 @@ contextBridge.exposeInMainWorld('roost', {
   onOpenTabRequest: (cb: (url: string) => void) =>
     subscribe('roost://open-tab-request', cb),
   onFullscreenEnter: (cb: () => void) => subscribe('roost://fullscreen-enter', () => cb()),
-  onFullscreenExit: (cb: () => void) => subscribe('roost://fullscreen-exit', () => cb())
+  onFullscreenExit: (cb: () => void) => subscribe('roost://fullscreen-exit', () => cb()),
+  onWindowMaximizedChange: (cb: (maximized: boolean) => void) =>
+    subscribe('roost://window-maximized', cb)
 });
