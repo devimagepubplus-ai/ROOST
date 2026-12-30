@@ -848,6 +848,13 @@ function createView(id: string, url: string, isPrivate = false): BrowserView {
     pushTabInfo(id);
   });
   wc.on('before-input-event', (event, input) => {
+    if (
+      input.type === 'keyDown' &&
+      (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r'))
+    ) {
+      wc.reload();
+      event.preventDefault();
+    }
     if (input.type === 'keyDown' && input.key === 'F12') {
       wc.toggleDevTools();
       event.preventDefault();

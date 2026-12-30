@@ -1055,7 +1055,7 @@ export default function App() {
         e.preventDefault();
         addressRef.current?.focus();
         addressRef.current?.select();
-      } else if (e.ctrlKey && e.key.toLowerCase() === 'r') {
+      } else if ((e.ctrlKey && e.key.toLowerCase() === 'r') || e.key === 'F5') {
         e.preventDefault();
         reloadActive();
       } else if (!inInput && activeTab && isPlayerUrl(activeTab.url)) {
@@ -1327,6 +1327,7 @@ export default function App() {
           onSubmit={(e) => {
             e.preventDefault();
             setAddressEditing(false);
+            addressRef.current?.blur(); // referme le clavier mobile
             void navigateActive(addressDraft);
           }}
         >
@@ -1348,6 +1349,17 @@ export default function App() {
                 setAddressDraft(activeTab.url);
               }
               requestAnimationFrame(() => e.currentTarget.select());
+              // Sur Android, la sélection programmatique est souvent perdue
+              // quand le clavier s'ouvre : on la répète après ce délai pour
+              // que taper remplace l'adresse au lieu de l'allonger caractère
+              // par caractère.
+              window.setTimeout(() => {
+                try {
+                  e.currentTarget.select();
+                } catch {
+                  /* ignore */
+                }
+              }, 80);
             }}
             onBlur={() => setAddressEditing(false)}
             aria-label="Barre d'adresse"

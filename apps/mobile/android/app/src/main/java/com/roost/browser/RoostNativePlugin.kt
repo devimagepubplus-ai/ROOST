@@ -101,6 +101,9 @@ class RoostNativePlugin : Plugin() {
         call.resolve(ret)
     }
 
+    /** Vrai pendant un plein écran vidéo natif (protège le pull-to-refresh). */
+    @Volatile private var isNativeFullscreen = false
+
     @Volatile private var mixedContent = true
     @Volatile private var ignoreCertErrors = false
     @Volatile private var autoplayEnabled = true
@@ -487,12 +490,14 @@ class RoostNativePlugin : Plugin() {
 
             override fun onShowCustomView(customView: View?, callback: WebChromeClient.CustomViewCallback?) {
                 super.onShowCustomView(customView, callback)
+                isNativeFullscreen = true
                 val o = JSObject(); o.put("id", id)
                 notifySafe("fullscreenEnter", o)
             }
 
             override fun onHideCustomView() {
                 super.onHideCustomView()
+                isNativeFullscreen = false
                 val o = JSObject(); o.put("id", id)
                 notifySafe("fullscreenExit", o)
             }
@@ -525,10 +530,27 @@ class RoostNativePlugin : Plugin() {
     private fun installChromeTapListener(wv: WebView, id: String) {
         try {
             var pinchBlocked = false
+            var pulling = false
+            var downRawX = 0f
+            var downRawY = 0f
+            val density = wv.resources.displayMetrics.density
+            val slopPx = 24f * density
+            val triggerPx = 110f * density
+            fun resetPull(animateBack: Boolean) {
+                pulling = false
+                if (animateBack) {
+                    wv.animate().translationY(0f).setDuration(180).start()
+                } else {
+                    wv.translationY = 0f
+                }
+            }
             wv.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         pinchBlocked = false
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        resetPull(false)
                         val now = System.currentTimeMillis()
                         val last = lastChromeTapByTab[id] ?: 0L
                         if (now - last > 800) {
@@ -539,16 +561,52 @@ class RoostNativePlugin : Plugin() {
                         false
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> {
-                        // Deuxième doigt : début de pincement, on bloque tout le geste.
+                        // Deuxième doigt : pincement — on annule tout tirage en cours.
                         pinchBlocked = true
+                        resetPull(true)
                         true
                     }
-                    MotionEvent.ACTION_MOVE -> pinchBlocked
+                    MotionEvent.ACTION_MOVE -> {
+                        if (pinchBlocked) {
+                            true
+                        } else {
+                            // Pull-to-refresh : tirer vers le bas depuis le haut
+                            // de la page recharge la page (comme dans Chrome).
+                            val dy = event.rawY - downRawY
+                            val dx = event.rawX - downRawX
+                            if (!pulling) {
+                                val canScrollUp = wv.canScrollVertically(-1)
+                                if (!isNativeFullscreen && !canScrollUp &&
+                                    dy > slopPx && dy > kotlin.math.abs(dx) * 1.4f
+                                ) {
+                                    pulling = true
+                                }
+                            }
+                            if (pulling) {
+                                val dist = (dy - slopPx).coerceAtLeast(0f)
+                                wv.translationY = dist * 0.45f
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
                     MotionEvent.ACTION_POINTER_UP -> pinchBlocked
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         val wasBlocked = pinchBlocked
                         pinchBlocked = false
-                        wasBlocked
+                        if (pulling) {
+                            val refresh = event.actionMasked == MotionEvent.ACTION_UP &&
+                                (event.rawY - downRawY) > triggerPx
+                            resetPull(true)
+                            if (refresh) {
+                                diag("pullRefresh", "rechargement onglet $id")
+                                wv.reload()
+                            }
+                            true
+                        } else {
+                            wasBlocked
+                        }
                     }
                     else -> pinchBlocked
                 }
