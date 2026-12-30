@@ -44,7 +44,7 @@ dependencies {
     // WebView : ProxyOverride (réglages proxy / relais du navigateur)
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     // WireGuard officiel : tunnel VPN système (VpnService)
-    implementation 'com.wireguard.android:tunnel:1.0.20230706'
+    implementation 'com.wireguard.android:tunnel:1.0.20260102'
 }
 
 apply from: 'capacitor.build.gradle'
