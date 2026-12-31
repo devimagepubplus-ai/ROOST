@@ -86,15 +86,15 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 **Site officiel : https://roost-browser.vercel.app** (liens directs ci-dessous)
 
 - **Android (APK)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-57/ROOST-Android-1.0.57.apk
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-58/ROOST-Android-1.0.58.apk
 - **Android TV (APK)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-57/ROOST-AndroidTV-1.0.57.apk
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-58/ROOST-AndroidTV-1.0.58.apk
 - **Windows (installeur .exe)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-41/ROOST-Setup-1.0.41.exe
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-42/ROOST-Setup-1.0.42.exe
 - **Linux (AppImage portable)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-41/ROOST-1.0.41-x86_64.AppImage
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-42/ROOST-1.0.42-x86_64.AppImage
 - **Linux (paquet .deb)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-41/ROOST-1.0.41-amd64.deb
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-42/ROOST-1.0.42-amd64.deb
 - **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
 > Le dépôt est **public** : les téléchargements directs fonctionnent sans
@@ -102,7 +102,7 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 > toujours sur la dernière release, et l’app vérifie automatiquement ses
 > mises à jour (bannière discrète une fois par jour).
 > Android : autorisez « Installer depuis des sources inconnues », puis ouvrez
-> l’APK. Android TV : `adb install ROOST-AndroidTV-1.0.57.apk` ou clé USB.
+> l’APK. Android TV : `adb install ROOST-AndroidTV-1.0.58.apk` ou clé USB.
 > Windows : installeur non signé — SmartScreen peut avertir (« Informations
 > complémentaires » → « Exécuter »). Linux AppImage : `chmod +x` puis lancer.
 
