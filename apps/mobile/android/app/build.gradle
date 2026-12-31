@@ -1,6 +1,13 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+// Version native pilotée par la CI : env ROOST_VERSION_NAME / ROOST_VERSION_CODE
+// (1.0.<run_number> / <run_number>). Repli local : 1.0 / 1. La CI vérifie
+// ensuite le versionName réellement contenu dans l'APK construit (aapt2) :
+// un estampillage raté fait échouer le build au lieu de passer inaperçu.
+def roostVersionName = System.getenv("ROOST_VERSION_NAME") ?: (findProperty("ROOST_VERSION_NAME") ?: "1.0")
+def roostVersionCode = (System.getenv("ROOST_VERSION_CODE") ?: (findProperty("ROOST_VERSION_CODE") ?: "1")) as int
+
 android {
     namespace "com.roost.browser"
     compileSdk rootProject.ext.compileSdkVersion
@@ -8,8 +15,8 @@ android {
         applicationId "com.roost.browser"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode roostVersionCode
+        versionName roostVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
