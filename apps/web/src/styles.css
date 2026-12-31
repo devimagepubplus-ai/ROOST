@@ -1583,20 +1583,6 @@ body.tv-mode .home-hero h1 {
   color: var(--text-dim);
 }
 
-.wordmark {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.3em;
-  color: #5b6270;
-}
-
-.wordmark-logo {
-  width: 40px;
-  height: 40px;
-  border-radius: 9px;
-  object-fit: contain;
-}
-
 .dash-grid {
   display: flex;
   flex-wrap: wrap;
@@ -1791,23 +1777,12 @@ body.tv-mode .home-hero h1 {
   background: rgba(88, 214, 141, 0.14);
 }
 
-/* Accueil vide : wordmark centré */
 .home-empty {
   height: 100%;
   display: flex;
   align-items: flex-start;
   justify-content: center;
   background: var(--bg);
-}
-
-.home-empty span {
-  margin-top: 33vh;
-  font-size: clamp(46px, 10vw, 88px);
-  font-weight: 900;
-  letter-spacing: 0.22em;
-  padding-left: 0.22em;
-  color: #343945;
-  user-select: none;
 }
 
 .recent-more {

@@ -1279,6 +1279,7 @@ export default function App() {
           <input
             ref={addressRef}
             className="address-input"
+            placeholder="Rechercher"
             value={addressDraft}
             onChange={(e) => {
               setAddressDraft(e.target.value);
@@ -1497,9 +1498,7 @@ function HomePage(props: {
 }) {
   if (props.history.length === 0 && props.bookmarks.length === 0) {
     return (
-      <div className="home-empty">
-        <span>ROOST</span>
-      </div>
+      <div className="home-empty" />
     );
   }
 
@@ -1530,7 +1529,6 @@ function HomePage(props: {
       <div className="home-section" style={{ marginTop: 0 }}>
         <div className="home-toprow">
           <span className="section-label">RACCOURCIS</span>
-          <img className="wordmark-logo" src={logoUrl} alt="ROOST" />
         </div>
         <div className="dash-grid">
           {tiles.map((t) => (
