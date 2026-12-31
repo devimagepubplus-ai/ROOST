@@ -25,6 +25,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/build-android.yml'
+      - '.github/scripts/**'
 
 permissions:
   contents: write
