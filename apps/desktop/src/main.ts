@@ -951,9 +951,27 @@ function createView(id: string, url: string, isPrivate = false): BrowserView {
   return view;
 }
 
+function pauseMediaInBackgroundViews(exceptId: string | null): void {
+  for (const [vid, view] of views.entries()) {
+    if (exceptId !== null && vid === exceptId) continue;
+    try {
+      void view.webContents
+        .executeJavaScript(
+          "document.querySelectorAll('video,audio').forEach(function(m){try{if(!m.paused)m.pause();}catch(e){}});true"
+        )
+        .catch(() => undefined);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 function activateView(id: string, url: string, bounds: ViewBounds): void {
   if (!mainWindow) return;
   lastBounds = bounds;
+  // Un seul onglet à la fois : les autres vues sont mises en pause
+  // (sinon, sur desktop, deux vidéos pouvaient jouer en simultané).
+  pauseMediaInBackgroundViews(url.startsWith('roost://') ? null : id);
   if (url.startsWith('roost://')) {
     mainWindow.setBrowserView(null as unknown as BrowserView);
     activeViewId = null;

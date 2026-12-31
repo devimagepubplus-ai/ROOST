@@ -96,6 +96,11 @@ jobs:
           sed -i "s/com.wireguard.android:tunnel:[0-9.]*/com.wireguard.android:tunnel:$WG_VERSION/" apps/mobile/android/app/build.gradle
           grep -n "wireguard" apps/mobile/android/app/build.gradle
 
+      - name: Estampiller la version native (1.0.<run>)
+        run: |
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" apps/mobile/android/app/build.gradle
+          grep -n "versionName" apps/mobile/android/app/build.gradle
+
       - name: Compiler l’APK debug
         working-directory: apps/mobile/android
         run: |

@@ -106,6 +106,20 @@ class RoostNativePlugin : Plugin() {
     @Volatile private var appVisible = true
 
     @PluginMethod
+    fun getNativeInfo(call: PluginCall) {
+        val ret = JSObject()
+        var version = ""
+        try {
+            val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+            version = pi.versionName ?: ""
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "getNativeInfo failed", e)
+        }
+        ret.put("versionName", version)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
     fun setAppVisible(call: PluginCall) {
         appVisible = call.getBoolean("visible") ?: true
         call.resolve()
@@ -959,6 +973,11 @@ class RoostNativePlugin : Plugin() {
             }
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                try {
+                    view?.evaluateJavascript(notifyShimScript, null)
+                } catch (e: Exception) {
+                    android.util.Log.w("RoostNative", "notify shim inject failed", e)
+                }
                 notifyTab(id, loading = view?.progress in 1..99)
             }
             override fun onReceivedError(

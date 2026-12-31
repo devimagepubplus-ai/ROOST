@@ -136,6 +136,7 @@ interface RoostNativePlugin {
   getPendingOpenUrl(): Promise<{ url: string | null }>;
   getPendingOpenPageUrl(): Promise<{ url: string | null }>;
   setAppVisible(options: { visible: boolean }): Promise<void>;
+  getNativeInfo(): Promise<{ versionName?: string }>;
   openExternalUrl(options: { url: string }): Promise<{ ok: boolean }>;
 }
 
@@ -303,6 +304,18 @@ export async function consumePendingOpenUrl(): Promise<string | null> {
     }
   } catch {
     /* best effort */
+  }
+  return null;
+}
+
+export async function getNativeVersion(): Promise<string | null> {
+  try {
+    if (nativePlugin) {
+      const info = await nativePlugin.getNativeInfo();
+      return info?.versionName ? info.versionName : null;
+    }
+  } catch {
+    /* plateforme sans natif (web/desktop) */
   }
   return null;
 }

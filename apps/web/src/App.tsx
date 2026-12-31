@@ -61,6 +61,7 @@ import {
   type RoostTab,
   type SearchEngine,
   type TunnelMode,
+  MIRROR_GROUPS,
   mirrorHostsFor,
   type TunnelStatus
 } from '@roost/core';
@@ -73,6 +74,7 @@ import {
   exitAppNative,
   getElectronBridge,
   getNativeFiredAlarmIds,
+  getNativeVersion,
   getNativePlugin,
   installNativeBackBridge,
   isNativePlatform,
@@ -1042,7 +1044,23 @@ export default function App() {
   // Domaines miroirs du site courant (ou du texte tapé dans le champ
   // d'adresse) : pastilles proposées sous la barre pour basculer en un tap.
   const mirrorChipHosts = useMemo(() => {
-    const src = addressEditing ? addressDraft : (activeTab?.url ?? '');
+    if (addressEditing) {
+      // Pendant la frappe : domaine complet connu, ou simple préfixe
+      // (ex. « huhu ») qui désigne un groupe de domaines miroirs.
+      const typed = addressDraft.trim().toLowerCase().split('/')[0];
+      if (!typed || typed.includes(' ')) return [] as string[];
+      const exact = mirrorHostsFor(typed);
+      if (exact.length) return exact.filter((h) => h !== typed);
+      if (typed.length >= 3) {
+        for (const g of MIRROR_GROUPS) {
+          if (g.some((h) => h.startsWith(typed))) {
+            return g.filter((h) => h !== typed);
+          }
+        }
+      }
+      return [] as string[];
+    }
+    const src = activeTab?.url ?? '';
     if (!src || isInternal(src)) return [] as string[];
     let host = '';
     try {
@@ -2262,8 +2280,14 @@ function HomePage(props: {
   bookmarks: BookmarkType[];
 }) {
   if (props.history.length === 0 && props.bookmarks.length === 0) {
+    // Accueil vide : logo + nom en arrière-plan, discret. Dès qu'il y a
+    // des favoris ou de l'historique, les listes prennent toute la place
+    // et le logo disparaît (non perturbant pour le contenu).
     return (
-      <div className="home-empty" />
+      <div className="home-empty">
+        <img className="home-empty-logo" src={logoUrl} alt="" />
+        <div className="home-empty-name">ROOST</div>
+      </div>
     );
   }
 
@@ -2425,6 +2449,16 @@ function SettingsPanel(props: {
 }) {
   const { settings, onChange } = props;
   const t = settings.tunnel;
+  const [nativeVersion, setNativeVersion] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getNativeVersion().then((v) => {
+      if (alive) setNativeVersion(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <>
@@ -2453,6 +2487,16 @@ function SettingsPanel(props: {
             on={settings.tvMode}
             onToggle={() => onChange({ tvMode: !settings.tvMode })}
           />
+          <div className="setting-row">
+            <div className="setting-text">
+              <div className="setting-title">Version Android (native)</div>
+              <div className="setting-desc">
+                {nativeVersion
+                  ? `Installée : ${nativeVersion} — comparez avec le numéro sur le site (ex. 1.0.58). Si l'ancien numéro reste affiché, désinstallez l'app puis réinstallez depuis le site.`
+                  : 'Non disponible sur cette plateforme.'}
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="setting-group">

@@ -1777,12 +1777,36 @@ body.tv-mode .home-hero h1 {
   background: rgba(88, 214, 141, 0.14);
 }
 
+.setting-desc {
+  font-size: 13px;
+  opacity: 0.65;
+  margin-top: 2px;
+}
+
 .home-empty {
   height: 100%;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 14px;
   background: var(--bg);
+  user-select: none;
+}
+
+.home-empty-logo {
+  width: 104px;
+  height: 104px;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+.home-empty-name {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  color: rgba(238, 242, 251, 0.55);
 }
 
 .recent-more {
