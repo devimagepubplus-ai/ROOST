@@ -135,8 +135,15 @@ jobs:
           fi
           echo "Binaire packagé testé : $BIN_REL"
           ls -la squashfs-root | head -20
+          # Sandbox Chromium : sur les runners sans user-namespaces libres,
+          # le helper extrait doit être setuid-root, sinon l'app packagée
+          # quitte (code 1) avant l'ouverture de la fenêtre principale.
+          if [ -f squashfs-root/chrome-sandbox ]; then
+            sudo chown root:root squashfs-root/chrome-sandbox || true
+            sudo chmod 4755 squashfs-root/chrome-sandbox || true
+          fi
           cd "$GITHUB_WORKSPACE"
-          ROOST_DISABLE_AUTOUPDATE=1 ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs
+          ELECTRON_DISABLE_SANDBOX=1 ROOST_DISABLE_AUTOUPDATE=1 ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs
 
       - name: Publier le résultat du test fumée (packagé)
         if: ${{ matrix.target == 'linux' }}
