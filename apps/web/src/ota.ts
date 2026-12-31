@@ -13,7 +13,9 @@ export type OtaResult = 'updated' | 'current' | 'error';
 const RELEASES_URL =
   'https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30';
 const ATTEMPT_KEY = 'roost.otaAttemptedBundle';
-const CHECK_TIMEOUT_MS = 2500;
+// 6 s : sur réseau lent, 2,5 s faisait échouer le contrôle et l'app
+// restait durablement sur un ancien bundle.
+const CHECK_TIMEOUT_MS = 6000;
 
 function bundleNumber(id: string): number {
   const m = id.match(/(\d+)\s*$/);
@@ -30,7 +32,10 @@ interface ReleaseLike {
   assets?: Array<{ name: string; browser_download_url: string }>;
 }
 
-async function runAndroidOta(onState: (s: OtaUiState) => void): Promise<OtaResult> {
+async function runAndroidOta(
+  onState: (s: OtaUiState) => void,
+  reloadOnApply = true
+): Promise<OtaResult> {
   let handle: { remove: () => Promise<void> } | null = null;
   try {
     const current = await LiveUpdate.getCurrentBundle().catch(() => null);
@@ -103,7 +108,9 @@ async function runAndroidOta(onState: (s: OtaUiState) => void): Promise<OtaResul
     } catch {
     }
     await LiveUpdate.setNextBundle({ bundleId: latest.bundleId });
-    await LiveUpdate.reload().catch(() => undefined);
+    if (reloadOnApply) {
+      await LiveUpdate.reload().catch(() => undefined);
+    }
     return 'updated';
   } catch {
     try {
@@ -154,6 +161,12 @@ async function runElectronOta(
     onState({ phase: 'error', progress: 0 });
     return 'error';
   }
+}
+
+/** Télécharge un bundle plus récent sans recharger (appliqué au prochain lancement). */
+export async function runBackgroundOta(): Promise<OtaResult> {
+  if (!isNativePlatform() || getElectronBridge()) return 'current';
+  return runAndroidOta(() => undefined, false);
 }
 
 export async function runStartupOta(

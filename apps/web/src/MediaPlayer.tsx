@@ -78,6 +78,11 @@ export default function MediaPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [retryIn, setRetryIn] = useState<number | null>(null);
+  // URL réellement utilisée : en cas d'échec sur un flux http://, on
+  // retente automatiquement la variante https:// du même serveur
+  // (beaucoup de sources IPTV existent dans les deux schémas).
+  const [effectiveUrl, setEffectiveUrl] = useState(url);
+  const triedHttpsRef = useRef(false);
   const [hasPlayed, setHasPlayed] = useState(false);
   const controlsTimer = useRef<number | null>(null);
 
@@ -94,6 +99,16 @@ export default function MediaPlayer({
     dashRef.current = null;
   }, []);
 
+  const failWithFallback = useCallback(() => {
+    if (!triedHttpsRef.current && effectiveUrl.startsWith('http://')) {
+      triedHttpsRef.current = true;
+      setEffectiveUrl('https://' + effectiveUrl.slice('http://'.length));
+      return;
+    }
+    setError(STREAM_ERROR_MSG);
+    setBuffering(false);
+  }, [effectiveUrl]);
+
   const attach = useCallback(async () => {
     const video = videoRef.current;
     if (!video) return;
@@ -107,7 +122,7 @@ export default function MediaPlayer({
 
     if (kindResolved === 'hls') {
       if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = url;
+        video.src = effectiveUrl;
       } else if (Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
@@ -117,23 +132,21 @@ export default function MediaPlayer({
           liveSyncDurationCount: 3
         });
         hlsRef.current = hls;
-        hls.loadSource(url);
+        hls.loadSource(effectiveUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (!data.fatal) return;
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             hlsNetErrorsRef.current += 1;
             if (hlsNetErrorsRef.current >= 3) {
-              setError(STREAM_ERROR_MSG);
-              setBuffering(false);
+              failWithFallback();
             } else {
               hls.startLoad();
             }
           } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
           } else {
-            setError(STREAM_ERROR_MSG);
-            setBuffering(false);
+            failWithFallback();
           }
         });
       } else {
@@ -146,10 +159,9 @@ export default function MediaPlayer({
         const dashjs = (await import('dashjs')).default;
         const player = dashjs.MediaPlayer().create();
         dashRef.current = player as unknown as { destroy: () => void };
-        player.initialize(video, url, autoplay && !isAudio ? true : autoplay);
+        player.initialize(video, effectiveUrl, autoplay && !isAudio ? true : autoplay);
         player.on(dashjs.MediaPlayer.events.ERROR, () => {
-          setError(STREAM_ERROR_MSG);
-          setBuffering(false);
+          failWithFallback();
         });
       } catch {
         setError('Impossible de charger le moteur DASH.');
@@ -157,7 +169,7 @@ export default function MediaPlayer({
         return;
       }
     } else {
-      video.src = url;
+      video.src = effectiveUrl;
     }
 
     if (autoplay) {
@@ -167,12 +179,17 @@ export default function MediaPlayer({
         video.play().catch(() => undefined);
       });
     }
-  }, [url, kindResolved, destroyEngines]);
+  }, [effectiveUrl, kindResolved, destroyEngines, failWithFallback]);
+
+  useEffect(() => {
+    setEffectiveUrl(url);
+    triedHttpsRef.current = false;
+  }, [url]);
 
   useEffect(() => {
     attach();
     return () => destroyEngines();
-  }, [url, kindResolved]);
+  }, [effectiveUrl, kindResolved]);
 
   useEffect(() => {
     if (!error || !autoReconnect || retryIn !== null) return;
@@ -193,11 +210,10 @@ export default function MediaPlayer({
   useEffect(() => {
     if (!buffering || playing || error) return;
     const t = window.setTimeout(() => {
-      setError(STREAM_ERROR_MSG);
-      setBuffering(false);
+      failWithFallback();
     }, LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(t);
-  }, [buffering, playing, error, url]);
+  }, [buffering, playing, error, effectiveUrl, failWithFallback]);
 
   useEffect(() => {
     let cancelled = false;
@@ -355,8 +371,7 @@ export default function MediaPlayer({
         }}
         onError={() => {
           if (kindResolved === 'hls' || kindResolved === 'dash') return;
-          setError(STREAM_ERROR_MSG);
-          setBuffering(false);
+          failWithFallback();
         }}
       />
 

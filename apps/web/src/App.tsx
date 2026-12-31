@@ -85,7 +85,7 @@ import {
   type ElectronBridge,
   type ViewBounds
 } from './native';
-import { runStartupOta, type OtaUiState } from './ota';
+import { runBackgroundOta, runStartupOta, type OtaUiState } from './ota';
 import logoUrl from './assets/logo.png';
 
 const HOME_URL = 'roost://home';
@@ -926,6 +926,12 @@ export default function App() {
           setOta({ phase: 'ready', progress: 0 });
         } else if (result === 'error') {
           setOta({ phase: 'ready', progress: 0 });
+          // Réseau lent/mauvais moment : retenter discrètement dans 45 s,
+          // téléchargement appliqué au prochain lancement (pas de
+          // rechargement intempestif pendant l'utilisation).
+          window.setTimeout(() => {
+            if (!cancelled) void runBackgroundOta();
+          }, 45000);
         }
       })
       .catch(() => {
@@ -1366,7 +1372,17 @@ export default function App() {
     };
     check();
     const t = window.setInterval(check, 5000);
-    return () => window.clearInterval(t);
+    // Retour au premier plan : contrôle immédiat (bannière sans attendre
+    // le prochain tick de 5 s). Le natif (AlarmManager) reste l'autorité
+    // quand l'app est en arrière-plan ou fermée.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [alarmsEnabled]);
 
   // Le bannière interne disparaît après 30 s
@@ -2579,8 +2595,10 @@ function SettingsPanel(props: {
               <div className="setting-title">Version Android (native)</div>
               <div className="setting-desc">
                 {nativeVersion
-                  ? `Installée : ${nativeVersion} — comparez avec le numéro sur le site (ex. 1.0.58). Si l'ancien numéro reste affiché, désinstallez l'app puis réinstallez depuis le site.`
-                  : 'Non disponible sur cette plateforme.'}
+                  ? `Installée : ${nativeVersion} — comparez avec le numéro sur le site. Si un ancien numéro reste affiché, désinstallez l'app puis réinstallez depuis le site.`
+                  : isNativePlatform()
+                    ? 'Version native introuvable : l’APK installé est probablement trop ancien pour indiquer sa version. Désinstallez ROOST puis réinstallez la dernière version depuis le site.'
+                    : 'Non disponible sur cette plateforme.'}
               </div>
             </div>
           </div>

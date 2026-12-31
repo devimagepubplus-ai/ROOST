@@ -1132,9 +1132,27 @@ class RoostNativePlugin : Plugin() {
                                         backFallback(act)
                                         return@runOnUiThread
                                     }
+                                    // Filet de sécurité : si le JS du shell ne
+                                    // répond pas sous 400 ms (WebView occupée,
+                                    // rechargement OTA…), repli natif plutôt
+                                    // qu'une pression retour perdue.
+                                    val answered =
+                                        java.util.concurrent.atomic.AtomicBoolean(false)
+                                    val timeoutHandler =
+                                        android.os.Handler(android.os.Looper.getMainLooper())
+                                    val timeoutRunnable = Runnable {
+                                        if (answered.compareAndSet(false, true)) {
+                                            backFallback(act)
+                                        }
+                                    }
+                                    timeoutHandler.postDelayed(timeoutRunnable, 400)
                                     webView.evaluateJavascript(
                                         "window.__roostOnBack ? window.__roostOnBack() : 'missing'"
                                     ) { result ->
+                                        if (!answered.compareAndSet(false, true)) {
+                                            return@evaluateJavascript
+                                        }
+                                        timeoutHandler.removeCallbacks(timeoutRunnable)
                                         when (result) {
                                             "\"handled\"" -> Unit
                                             "\"quit\"" -> {
