@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 31/12/2026, après les releases `android-test-44` et `desktop-test-29` (v1.0.29).
+État au 31/12/2026, après les releases `android-test-47` et `desktop-test-30` (v1.0.30).
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android (`android-test-44`) + APK Android TV dédié (`ROOST-AndroidTV-1.0.44.apk`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-29`), builds CI GitHub Actions pour toutes les plateformes |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android (`android-test-47`) + APK Android TV dédié (`ROOST-AndroidTV-1.0.47.apk`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-30`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -38,6 +38,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 29 | Noms de fichiers officiels, pas « ROOST debug » | ✅ corrigé (`android-test-35` / `desktop-test-29` v1.0.29) : APK `ROOST-Android-1.0.35.apk`, Windows `ROOST-Setup-1.0.29.exe`, Linux `ROOST-1.0.29-x86_64.AppImage` / `ROOST-1.0.29-amd64.deb` ; « Browser » et « debug » retirés des noms d’artefacts (artefacts Electron + copie CI) ; bundle OTA `roost-web.zip` inchangé (nom interne recherché par les installs existantes) ; site/README mis à jour, runs CI 35/29 verts |
 | 30 | Android : l’app se ferme immédiatement à l’ouverture (« l’app contient un bug ») | ✅ corrigé (`android-test-42`) : crash reproduit sur émulateur CI (job `smoke-test` ajouté) — `IllegalStateException: You need to use a Theme.AppCompat theme` dans `MainActivity.onCreate:13` (`setKeepOnScreenCondition`) : le thème de lancement `Theme.SplashScreen` (plateforme, Android 12+) n’est pas un thème AppCompat, exigé par `BridgeActivity` ; corrigé en dérivant `AppTheme.NoActionBarLaunch` de `Theme.AppCompat.DayNight.NoActionBar` (+ attributs splash) ; smoke-test émulateur vert (processus vivant, activité au premier plan) ; les installs existantes doivent installer l’APK manuellement (crash avant tout JS/OTA, signature debug différente à chaque build CI) |
 | 31 | Reprise de la migration d’architecture (Phase 1 : séparation Android Mobile / Android TV) | ✅ fait (`android-test-44`) : flavors Gradle `mobile`/`tv` sur le même code natif ; manifests dédiés — mobile : `LAUNCHER` sans Leanback, tactile requis ; tv : `LEANBACK_LAUNCHER`, bannière 320×180, paysage verrouillé, tactile non requis ; CI produit `ROOST-Android-1.0.44.apk` + `ROOST-AndroidTV-1.0.44.apk` (+ bundle OTA web partagé, l’UI étant encore commune) ; smoke-test émulateur vert sur l’APK mobile ; site : carte Android avec les deux liens, resolver JS distinguant les deux APK |
+| 32 | Splash/OTA refait selon spec (logo seul en vérification, silencieux, timeout 2,5 s, barre+« Mise à jour en cours... » seulement si téléchargement, hot-reload) ; Android TV : écran vide à l’ouverture, refus de lecture d’URL/contenu, sections inutilisées | ✅ fait (`android-test-47` / `desktop-test-30`) : logo embarqué en ressource bundlée (plus de `/logo.png` absolu cassé) ; vérification silencieuse bornée 2,5 s (AbortController / race Electron), aucun message si rien/erreur — ouverture immédiate ; téléchargement = barre + texte, application Android par rechargement WebView du nouveau bundle (LiveUpdate.reload, pas de relance native ; desktop : quitAndInstall, contrainte Electron) ; **écran vide TV corrigé** : la restauration des onglets tournait pendant l’écran OTA (bornes nulles -> repli Kotlin plein écran couvrant l’UI, jamais resynchronisé) — restauration déplacée après OTA + cache de bornes JS + bornes dégénérées -> 1×1 côté Kotlin ; plein écran vidéo natif enfin attaché à la fenêtre (`onShowCustomView` ne l’ajoutait nulle part) ; `blockAds` porté sur Android (était desktop uniquement) ; méthodes natives mortes `tabStop`/`downloadUrl` supprimées ; smoke-test CI étendu : APK mobile ET TV, processus + capture d’écran analysée (51 ‰ mobile, 100 ‰ TV) |
 
 ## Builds & publication
 
