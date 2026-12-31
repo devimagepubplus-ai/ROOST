@@ -2570,7 +2570,7 @@ body {
   50% { transform: scale(1.07); opacity: 1; }
 }
 
-.ota-title {
+.ota-text {
   font-size: 18px;
   font-weight: 700;
 }
@@ -2590,8 +2590,3 @@ body {
   transition: width 0.2s ease;
 }
 
-.ota-percent {
-  font-size: 14px;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}

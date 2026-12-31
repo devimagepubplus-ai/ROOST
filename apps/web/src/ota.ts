@@ -13,6 +13,7 @@ export type OtaResult = 'updated' | 'current' | 'error';
 const RELEASES_URL =
   'https://api.github.com/repos/devimagepubplus-ai/ROOST/releases?per_page=30';
 const ATTEMPT_KEY = 'roost.otaAttemptedBundle';
+const CHECK_TIMEOUT_MS = 2500;
 
 function bundleNumber(id: string): number {
   const m = id.match(/(\d+)\s*$/);
@@ -36,9 +37,17 @@ async function runAndroidOta(onState: (s: OtaUiState) => void): Promise<OtaResul
     const currentId = current?.bundleId ?? '';
     const currentNum = bundleNumber(currentId) || builtinNumber();
 
-    const res = await fetch(RELEASES_URL, {
-      headers: { Accept: 'application/vnd.github+json' }
-    });
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), CHECK_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(RELEASES_URL, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: ctrl.signal
+      });
+    } finally {
+      window.clearTimeout(timer);
+    }
     if (!res.ok) {
       await LiveUpdate.ready().catch(() => undefined);
       return 'current';
@@ -117,7 +126,12 @@ async function runElectronOta(
   if (!bridge) return 'current';
   let info: { version: string } | null = null;
   try {
-    info = await bridge.checkForUpdates();
+    info = await Promise.race([
+      bridge.checkForUpdates(),
+      new Promise<null>((resolve) =>
+        window.setTimeout(() => resolve(null), CHECK_TIMEOUT_MS)
+      )
+    ]);
   } catch {
     return 'current';
   }

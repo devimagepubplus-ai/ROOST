@@ -70,6 +70,7 @@ import {
   type ViewBounds
 } from './native';
 import { runStartupOta, type OtaUiState } from './ota';
+import logoUrl from './assets/logo.png';
 
 const HOME_URL = 'roost://home';
 
@@ -289,18 +290,18 @@ type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 't
 
 function OtaScreen({ state }: { state: OtaUiState }) {
   const percent = Math.round((state.progress || 0) * 100);
+  const showProgress = state.phase === 'downloading' || state.phase === 'applying';
   return (
     <div className="ota-screen">
-      <img className="ota-logo" src="/logo.png" alt="" />
-      <div className="ota-title">
-        {state.phase === 'error' ? 'Mise à jour impossible' : 'Mise à jour en cours…'}
-      </div>
-      {state.phase !== 'error' && (
-        <div className="ota-bar">
-          <div className="ota-bar-fill" style={{ width: `${percent}%` }} />
-        </div>
+      <img className="ota-logo" src={logoUrl} alt="" />
+      {showProgress && (
+        <>
+          <div className="ota-bar">
+            <div className="ota-bar-fill" style={{ width: `${percent}%` }} />
+          </div>
+          <div className="ota-text">Mise à jour en cours...</div>
+        </>
       )}
-      {state.phase === 'downloading' && <div className="ota-percent">{percent} %</div>}
     </div>
   );
 }
@@ -318,6 +319,7 @@ export default function App() {
   const tabsRef = useRef<RoostTab[]>([]);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const lastBoundsRef = useRef<ViewBounds>({ x: 0, y: 0, width: 0, height: 0 });
 
   const [tabs, setTabs] = useState<RoostTab[]>(loadInitialTabs);
   const [activeTabId, setActiveTabId] = useState<string>(() =>
@@ -583,7 +585,7 @@ export default function App() {
 
   const getBounds = useCallback((): ViewBounds => {
     const el = contentRef.current;
-    if (!el) return { x: 0, y: 0, width: 0, height: 0 };
+    if (!el) return lastBoundsRef.current;
     const r = el.getBoundingClientRect();
     const barH = chromeVisibleRef.current
       ? Math.round(
@@ -591,12 +593,14 @@ export default function App() {
         (document.querySelector('.tabs-bar')?.getBoundingClientRect().height ?? 0)
       )
       : 0;
-    return {
+    const b: ViewBounds = {
       x: Math.round(r.left),
       y: Math.round(r.top) + barH,
       width: Math.round(r.width),
       height: Math.max(0, Math.round(r.height) - barH)
     };
+    if (b.width > 0 && b.height > 0) lastBoundsRef.current = b;
+    return b.width > 0 && b.height > 0 ? b : lastBoundsRef.current;
   }, []);
 
   const syncNativeView = useCallback(
@@ -685,10 +689,7 @@ export default function App() {
         if (result === 'current') {
           setOta({ phase: 'ready', progress: 0 });
         } else if (result === 'error') {
-          setOta({ phase: 'error', progress: 0 });
-          window.setTimeout(() => {
-            if (!cancelled) setOta({ phase: 'ready', progress: 0 });
-          }, 1800);
+          setOta({ phase: 'ready', progress: 0 });
         }
       })
       .catch(() => {
@@ -700,7 +701,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (restoredRef.current) return;
+    if (restoredRef.current || ota.phase !== 'ready') return;
     restoredRef.current = true;
     void (async () => {
       for (const t of tabs) {
@@ -719,7 +720,7 @@ export default function App() {
         await syncNativeView(at);
       }
     })();
-  }, []);
+  }, [ota.phase]);
 
   const openInTab = useCallback(
     async (rawUrl: string, activate = true, isPrivate = false): Promise<string> => {
@@ -1529,7 +1530,7 @@ function HomePage(props: {
       <div className="home-section" style={{ marginTop: 0 }}>
         <div className="home-toprow">
           <span className="section-label">RACCOURCIS</span>
-          <img className="wordmark-logo" src="/logo.png" alt="ROOST" />
+          <img className="wordmark-logo" src={logoUrl} alt="ROOST" />
         </div>
         <div className="dash-grid">
           {tiles.map((t) => (

@@ -28,6 +28,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.util.Base64
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResult
@@ -90,6 +91,19 @@ class RoostNativePlugin : Plugin() {
     @Volatile private var wgConnected: Boolean = false
     private var pendingWgConfigText: String? = null
 
+    @Volatile private var blockAdsEnabled = false
+
+    private val adHostPatterns = listOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "googletagmanager.com", "amazon-adsystem.com", "adnxs.com",
+        "adsrvr.org", "pubmatic.com", "rubiconproject.com", "taboola.com",
+        "outbrain.com", "criteo.com", "scorecardresearch.com",
+        "analytics.google.com", "graph.facebook.com/tr"
+    )
+
+    private var fullscreenView: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+
     private val wgTunnel = object : Tunnel {
         override fun getName(): String = "roost"
         override fun onStateChange(newState: Tunnel.State) {
@@ -123,6 +137,40 @@ class RoostNativePlugin : Plugin() {
             } catch (e: Exception) {
             }
         }
+    }
+
+    private fun showFullscreen(view: View, callback: WebChromeClient.CustomViewCallback?) {
+        hideFullscreen()
+        fullscreenView = view
+        fullscreenCallback = callback
+        try {
+            val frame = activity.window.decorView as? ViewGroup
+            frame?.addView(
+                view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            view.bringToFront()
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "showFullscreen failed", e)
+        }
+        isNativeFullscreen = true
+    }
+
+    private fun hideFullscreen() {
+        try {
+            fullscreenView?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        } catch (e: Exception) {
+        }
+        fullscreenView = null
+        try {
+            fullscreenCallback?.onCustomViewHidden()
+        } catch (e: Exception) {
+        }
+        fullscreenCallback = null
+        isNativeFullscreen = false
     }
 
     override fun load() {
@@ -186,6 +234,7 @@ class RoostNativePlugin : Plugin() {
         autoplayEnabled = call.getBoolean("autoplay", true) ?: true
         keepAwakeEnabled = call.getBoolean("keepAwake", false) ?: false
         customUserAgent = call.getString("userAgent")?.takeIf { it.isNotBlank() }
+        blockAdsEnabled = call.getBoolean("blockAds", false) ?: false
 
         activity.runOnUiThread {
             try {
@@ -460,14 +509,14 @@ class RoostNativePlugin : Plugin() {
 
             override fun onShowCustomView(customView: View?, callback: WebChromeClient.CustomViewCallback?) {
                 super.onShowCustomView(customView, callback)
-                isNativeFullscreen = true
+                if (customView != null) showFullscreen(customView, callback)
                 val o = JSObject(); o.put("id", id)
                 notifySafe("fullscreenEnter", o)
             }
 
             override fun onHideCustomView() {
                 super.onHideCustomView()
-                isNativeFullscreen = false
+                hideFullscreen()
                 val o = JSObject(); o.put("id", id)
                 notifySafe("fullscreenExit", o)
             }
@@ -670,6 +719,7 @@ class RoostNativePlugin : Plugin() {
     fun closeTab(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
         activity.runOnUiThread {
+            hideFullscreen()
             val tab = tabs.remove(id)
             tab?.let {
                 if (it.isPrivate) {
@@ -727,22 +777,6 @@ class RoostNativePlugin : Plugin() {
         call.resolve(ret)
     }
 
-    @PluginMethod
-    fun tabStop(call: PluginCall) {
-        val id = call.getString("id") ?: run { call.reject("id manquant"); return }
-        activity.runOnUiThread { tabs[id]?.webView?.stopLoading() }
-        val ret = JSObject(); ret.put("ok", true)
-        call.resolve(ret)
-    }
-
-    @PluginMethod
-    fun downloadUrl(call: PluginCall) {
-        val url = call.getString("url", "") ?: ""
-        if (url.isNotBlank()) enqueueDownload(url, null)
-        val ret = JSObject(); ret.put("ok", true)
-        call.resolve(ret)
-    }
-
     private fun setBounds(webView: WebView, xCss: Float, yCss: Float, wCss: Float, hCss: Float) {
         val density = webView.resources.displayMetrics.density
         var bridgeLeftPx = 0
@@ -761,11 +795,9 @@ class RoostNativePlugin : Plugin() {
         val topPx = bridgeTopPx + (yCss * density).toInt()
         var widthPx = (wCss * density).toInt()
         var heightPx = (hCss * density).toInt()
-        try {
-            val decor = activity.window.decorView
-            if (widthPx < 50) widthPx = (decor.width - leftPx).coerceAtLeast(1)
-            if (heightPx < 50) heightPx = (decor.height - topPx).coerceAtLeast(1)
-        } catch (e: Exception) {
+        if (wCss.isNaN() || hCss.isNaN() || wCss <= 0f || hCss <= 0f) {
+            widthPx = 1
+            heightPx = 1
         }
         val params = FrameLayout.LayoutParams(widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1))
         params.leftMargin = leftPx
@@ -854,6 +886,9 @@ class RoostNativePlugin : Plugin() {
             ): android.webkit.WebResourceResponse? {
                 try {
                     val url = request?.url?.toString()
+                    if (blockAdsEnabled && url != null && adHostPatterns.any { url.contains(it) }) {
+                        return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                    }
                     if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                         detectStream(url, lastUrlByTab[id] ?: url)
                     }

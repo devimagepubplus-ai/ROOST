@@ -52,6 +52,7 @@ interface RoostNativePlugin {
     autoplay: boolean;
     keepAwake: boolean;
     userAgent?: string;
+    blockAds?: boolean;
   }): Promise<{ ok: boolean }>;
   setKeepAwake(options: { on: boolean }): Promise<{ ok: boolean }>;
   setProxy(options: {
@@ -72,8 +73,6 @@ interface RoostNativePlugin {
   tabBack(options: { id: string }): Promise<{ ok: boolean }>;
   tabForward(options: { id: string }): Promise<{ ok: boolean }>;
   tabReload(options: { id: string }): Promise<{ ok: boolean }>;
-  tabStop(options: { id: string }): Promise<{ ok: boolean }>;
-  downloadUrl(options: { url: string }): Promise<{ ok: boolean }>;
   addListener(
     eventName: 'tabUpdated',
     listener: (tab: RoostTab) => void
@@ -128,7 +127,8 @@ export async function applySettingsToNative(settings: BrowserSettings): Promise<
     ignoreCertificateErrors: settings.ignoreCertificateErrors,
     autoplay: settings.autoplay,
     keepAwake: settings.keepAwake,
-    userAgent: settings.userAgent || undefined
+    userAgent: settings.userAgent || undefined,
+    blockAds: settings.blockAds
   });
   await nativePlugin.setKeepAwake({ on: settings.keepAwake });
 

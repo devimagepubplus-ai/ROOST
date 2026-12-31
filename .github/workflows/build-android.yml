@@ -172,6 +172,12 @@ jobs:
           name: ROOST-Android-1.0.${{ github.run_number }}
           path: apk
 
+      - name: Récupérer l'APK TV
+        uses: actions/download-artifact@v4
+        with:
+          name: ROOST-AndroidTV-1.0.${{ github.run_number }}
+          path: apk-tv
+
       - name: Activer l'accélération KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -185,4 +191,4 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 600
-          script: bash .github/scripts/android-smoke.sh
+          script: bash .github/scripts/android-smoke.sh apk/*.apk apk-tv/*.apk
