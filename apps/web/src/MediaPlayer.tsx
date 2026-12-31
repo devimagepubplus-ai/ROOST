@@ -24,7 +24,16 @@ interface Props {
   keepAwake: boolean;
   autoReconnect: boolean;
   onBack: () => void;
+  /** Chaîne suivante / précédente (swipe vertical sur le lecteur). */
+  onNextStream?: () => void;
+  onPreviousStream?: () => void;
+  /** Fin de lecture : enchaîner sur le flux suivant si disponible. */
+  onEnded?: () => void;
 }
+
+const STREAM_ERROR_MSG =
+  "Le flux n'a pas pu être lu. Vérifiez votre connexion internet, puis réessayez.";
+const LOAD_TIMEOUT_MS = 15000;
 
 
 function inferKind(url: string, hint?: MediaKind | null): MediaKind {
@@ -43,7 +52,10 @@ export default function MediaPlayer({
   autoplay,
   keepAwake,
   autoReconnect,
-  onBack
+  onBack,
+  onNextStream,
+  onPreviousStream,
+  onEnded
 }: Props) {
   const kindResolved = inferKind(url, kind);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -51,7 +63,10 @@ export default function MediaPlayer({
   const hlsRef = useRef<Hls | null>(null);
   const dashRef = useRef<{ destroy: () => void } | null>(null);
   const retryRef = useRef(0);
+  const hlsNetErrorsRef = useRef(0);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastSwipeRef = useRef(0);
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -63,6 +78,7 @@ export default function MediaPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [retryIn, setRetryIn] = useState<number | null>(null);
+  const [hasPlayed, setHasPlayed] = useState(false);
   const controlsTimer = useRef<number | null>(null);
 
   const destroyEngines = useCallback(() => {
@@ -84,7 +100,8 @@ export default function MediaPlayer({
     destroyEngines();
     setError(null);
     setBuffering(true);
-    retryRef.current = 0;
+    setHasPlayed(false);
+    hlsNetErrorsRef.current = 0;
 
     const isAudio = kindResolved === 'audio';
 
@@ -105,16 +122,22 @@ export default function MediaPlayer({
         hls.on(Hls.Events.ERROR, (_evt, data) => {
           if (!data.fatal) return;
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            hls.startLoad();
+            hlsNetErrorsRef.current += 1;
+            if (hlsNetErrorsRef.current >= 3) {
+              setError(STREAM_ERROR_MSG);
+              setBuffering(false);
+            } else {
+              hls.startLoad();
+            }
           } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
           } else {
-            setError('Impossible de lire ce flux HLS.');
+            setError(STREAM_ERROR_MSG);
             setBuffering(false);
           }
         });
       } else {
-        setError('HLS non pris en charge par ce navigateur.');
+        setError('Ce navigateur ne peut pas lire les flux HLS.');
         setBuffering(false);
         return;
       }
@@ -125,7 +148,7 @@ export default function MediaPlayer({
         dashRef.current = player as unknown as { destroy: () => void };
         player.initialize(video, url, autoplay && !isAudio ? true : autoplay);
         player.on(dashjs.MediaPlayer.events.ERROR, () => {
-          setError('Erreur de lecture du flux DASH.');
+          setError(STREAM_ERROR_MSG);
           setBuffering(false);
         });
       } catch {
@@ -163,6 +186,18 @@ export default function MediaPlayer({
     }, delay * 1000);
     return () => window.clearTimeout(t);
   }, [error, autoReconnect, attach, retryIn]);
+
+  // Surveillance du chargement : si rien ne démarre après LOAD_TIMEOUT_MS
+  // (réseau coupé, lien mort, timeout serveur), on affiche un message
+  // explicite au lieu de laisser le spinner tourner indéfiniment.
+  useEffect(() => {
+    if (!buffering || playing || error) return;
+    const t = window.setTimeout(() => {
+      setError(STREAM_ERROR_MSG);
+      setBuffering(false);
+    }, LOAD_TIMEOUT_MS);
+    return () => window.clearTimeout(t);
+  }, [buffering, playing, error, url]);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,6 +242,32 @@ export default function MediaPlayer({
     else v.pause();
   };
 
+  // Swipe vertical sur le lecteur = changer de chaîne.
+  // Bas → haut : chaîne suivante. Haut → bas : chaîne précédente.
+  // (Le pull-to-refresh est désactivé côté natif quand le lecteur est ouvert.)
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, .seekbar, .player-controls, .player-topbar')) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(dx) * 1.4) return;
+    const now = Date.now();
+    if (now - lastSwipeRef.current < 700) return;
+    lastSwipeRef.current = now;
+    if (dy < 0) onNextStream?.();
+    else onPreviousStream?.();
+  };
+
   const seekBy = (delta: number) => {
     const v = videoRef.current;
     if (!v || !Number.isFinite(v.duration)) return;
@@ -240,6 +301,8 @@ export default function MediaPlayer({
       ref={wrapRef}
       onMouseMove={pokeControls}
       onClick={pokeControls}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
     >
       <div className={`player-topbar ${showControls ? '' : 'hidden-bar'}`}>
         <button className="icon-btn" onClick={onBack} data-tv-focus aria-label="Retour">
@@ -266,8 +329,19 @@ export default function MediaPlayer({
         }}
         onPause={() => setPlaying(false)}
         onWaiting={() => setBuffering(true)}
-        onPlaying={() => setBuffering(false)}
-        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => {
+          setBuffering(false);
+          setHasPlayed(true);
+          retryRef.current = 0;
+          hlsNetErrorsRef.current = 0;
+        }}
+        onCanPlay={() => {
+          if (hasPlayed) setBuffering(false);
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          (onEnded ?? onNextStream)?.();
+        }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           setDuration(v.duration);
@@ -281,12 +355,12 @@ export default function MediaPlayer({
         }}
         onError={() => {
           if (kindResolved === 'hls' || kindResolved === 'dash') return;
-          setError('La source ne peut pas être lue directement (format ou accès refusé).');
+          setError(STREAM_ERROR_MSG);
           setBuffering(false);
         }}
       />
 
-      {buffering && !error && (
+      {(buffering || !hasPlayed) && !error && (
         <div className="player-buffering">
           <div className="spinner" />
         </div>
@@ -315,9 +389,9 @@ export default function MediaPlayer({
         </div>
       )}
 
-      {!playing && !buffering && !error && (
+      {!playing && !buffering && !error && hasPlayed && (
         <button className="big-play" onClick={togglePlay} data-tv-focus aria-label="Lecture">
-          <Play size={44} fill="currentColor" />
+          <Play size={22} fill="currentColor" />
         </button>
       )}
 

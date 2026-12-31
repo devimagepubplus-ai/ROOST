@@ -3,6 +3,7 @@ import type {
   BrowserSettings,
   DetectedStream,
   DownloadItem,
+  ProgramAlarm,
   RoostTab,
   TunnelStatus
 } from '@roost/core';
@@ -64,5 +65,16 @@ contextBridge.exposeInMainWorld('roost', {
   onWindowMaximizedChange: (cb: (maximized: boolean) => void) =>
     subscribe('roost://window-maximized', cb),
   onUpdateProgress: (cb: (data: { percent: number }) => void) =>
-    subscribe('roost://update-progress', cb)
+    subscribe('roost://update-progress', cb),
+
+  notifyAlarm: (alarm: ProgramAlarm): Promise<void> =>
+    ipcRenderer.invoke('roost:notify-alarm', alarm),
+  setAlarms: (alarms: ProgramAlarm[]): Promise<void> =>
+    ipcRenderer.invoke('roost:set-alarms', alarms),
+  getFiredAlarmIds: (): Promise<string[]> => ipcRenderer.invoke('roost:get-fired-alarms'),
+  openExternalUrl: (url: string): Promise<void> =>
+    ipcRenderer.invoke('roost:open-external', url),
+  onBackPressed: (cb: () => void) => subscribe('roost://back-pressed', () => cb()),
+  onOpenStreamRequest: (cb: (streamUrl: string) => void) =>
+    subscribe('roost://open-stream', cb)
 });

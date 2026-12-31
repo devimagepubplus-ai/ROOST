@@ -7,6 +7,7 @@ import {
   useState
 } from 'react';
 import {
+  AlarmClock,
   ArrowLeft,
   Bookmark,
   ChevronLeft,
@@ -55,6 +56,7 @@ import {
   type DownloadItem,
   type HistoryEntry,
   type MediaKind,
+  type ProgramAlarm,
   type RoostTab,
   type SearchEngine,
   type TunnelMode,
@@ -63,9 +65,18 @@ import {
 import MediaPlayer from './MediaPlayer';
 import {
   applySettingsToNative,
+  cancelNativeAlarm,
+  consumePendingOpenUrl,
+  exitAppNative,
   getElectronBridge,
+  getNativeFiredAlarmIds,
   getNativePlugin,
+  installNativeBackBridge,
   isNativePlatform,
+  notifyAlarmNow,
+  setBackHandler,
+  setNativePullToRefreshEnabled,
+  syncAlarmsToNative,
   type ElectronBridge,
   type ViewBounds
 } from './native';
@@ -286,7 +297,7 @@ function makeHomeTab(): RoostTab {
   };
 }
 
-type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 'tabs' | 'menu' | null;
+type Panel = 'settings' | 'streams' | 'downloads' | 'history' | 'bookmarks' | 'tabs' | 'alarms' | 'menu' | null;
 
 function OtaScreen({ state }: { state: OtaUiState }) {
   const percent = Math.round((state.progress || 0) * 100);
@@ -340,6 +351,19 @@ export default function App() {
   const [streams, setStreams] = useState<DetectedStream[]>(() =>
     loadJson<DetectedStream[]>('roost.streams.manual', [])
   );
+  const [alarms, setAlarms] = useState<ProgramAlarm[]>(() =>
+    loadJson<ProgramAlarm[]>('roost.alarms', [])
+  );
+  const [dueBanner, setDueBanner] = useState<ProgramAlarm | null>(null);
+  const [alarmDraft, setAlarmDraft] = useState<{
+    title?: string;
+    streamUrl?: string;
+    pageUrl?: string;
+  } | null>(null);
+  const alarmsRef = useRef<ProgramAlarm[]>([]);
+  const panelRef = useRef<Panel>(null);
+  const activeTabIdRef = useRef<string>('');
+  const handleBackRef = useRef<() => boolean>(() => false);
   const [panel, setPanel] = useState<Panel>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>({
@@ -394,6 +418,16 @@ export default function App() {
   useEffect(() => {
     tabsRef.current = tabs;
   }, [tabs]);
+  useEffect(() => {
+    alarmsRef.current = alarms;
+    saveJson('roost.alarms', alarms);
+  }, [alarms]);
+  useEffect(() => {
+    panelRef.current = panel;
+  }, [panel]);
+  useEffect(() => {
+    activeTabIdRef.current = activeTabId;
+  }, [activeTabId]);
 
   useEffect(() => {
     const onTouchMove = (e: TouchEvent) => {
@@ -868,6 +902,231 @@ export default function App() {
     [openInTab]
   );
 
+  /* ---------------------------------------------------------------- */
+  /* Retour système : pile de navigation réelle                        */
+  /* panneau ouvert → fermer le panneau                                */
+  /* lecteur vidéo → page précédente (historique de l'onglet)          */
+  /* page web → retour dans l'historique de l'onglet                   */
+  /* accueil sans historique → quitter l'application                   */
+  /* ---------------------------------------------------------------- */
+
+  const goTabBack = useCallback((id: string) => {
+    if (electronRef.current) void electronRef.current.goBack(id).catch(() => undefined);
+    else if (nativeRef.current)
+      void nativeRef.current.tabBack({ id }).catch(() => undefined);
+  }, []);
+
+  const exitPlayer = useCallback(() => {
+    const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    if (!tab) return;
+    if (tab.canGoBack) {
+      goTabBack(tab.id);
+    } else {
+      void closeTab(tab.id);
+    }
+  }, [closeTab, goTabBack]);
+
+  const handleBack = (): boolean => {
+    if (panelRef.current) {
+      setPanel(null);
+      setVpnOpen(false);
+      return true;
+    }
+    const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    if (tab && isPlayerUrl(tab.url)) {
+      exitPlayer();
+      return true;
+    }
+    if (tab?.canGoBack) {
+      goTabBack(tab.id);
+      return true;
+    }
+    return false;
+  };
+  handleBackRef.current = handleBack;
+
+  useEffect(() => {
+    const onBack = () => handleBackRef.current();
+    setBackHandler(onBack);
+    installNativeBackBridge(() => exitAppNative());
+    const electron = electronRef.current;
+    let unsubBack: (() => void) | undefined;
+    if (electron) {
+      unsubBack = electron.onBackPressed(() => {
+        if (!handleBackRef.current()) exitAppNative();
+      });
+    }
+    return () => {
+      setBackHandler(null);
+      unsubBack?.();
+    };
+  }, []);
+
+  /* Pull-to-refresh natif : coupé dès que le lecteur vidéo est ouvert */
+  useEffect(() => {
+    const playerOpen = !!activeTab && isPlayerUrl(activeTab.url);
+    setNativePullToRefreshEnabled(!playerOpen);
+  }, [activeTab?.url]);
+
+  /* Chaînes voisines pour le swipe vertical du lecteur */
+  const adjacentStream = useCallback(
+    (dir: 1 | -1): DetectedStream | null => {
+      const list = streams;
+      if (list.length === 0) return null;
+      const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+      const currentUrl = tab && isPlayerUrl(tab.url) ? playerParams(tab.url).stream : '';
+      const idx = list.findIndex((s) => s.url === currentUrl);
+      if (idx === -1) return dir === 1 ? list[0] : list[list.length - 1];
+      if (dir === 1) return idx + 1 < list.length ? list[idx + 1] : null;
+      return idx - 1 >= 0 ? list[idx - 1] : null;
+    },
+    [streams]
+  );
+
+  const playAdjacent = useCallback(
+    (dir: 1 | -1) => {
+      const s = adjacentStream(dir);
+      if (s) void openStreamInPlayer(s);
+    },
+    [adjacentStream, openStreamInPlayer]
+  );
+
+  /* ---------------------------------------------------------------- */
+  /* Alertes programme                                                  */
+  /* - même chaîne déjà en lecture → silencieux                        */
+  /* - autre chaîne dans l'app (visible) → bannière interne            */
+  /* - app fermée / en arrière-plan → notification système             */
+  /* ---------------------------------------------------------------- */
+
+  const alarmsEnabled = settings.alarmsEnabled !== false;
+
+  useEffect(() => {
+    if (!alarmsEnabled) {
+      void syncAlarmsToNative([]);
+      return;
+    }
+    void syncAlarmsToNative(alarms);
+  }, [alarms, alarmsEnabled]);
+
+  // Au démarrage : retirer les alertes déjà déclenchées en arrière-plan
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const fired = await getNativeFiredAlarmIds();
+      if (cancelled || fired.length === 0) return;
+      const firedSet = new Set(fired);
+      setAlarms((prev) => prev.filter((a) => !firedSet.has(a.id)));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!alarmsEnabled) return;
+    const check = () => {
+      const now = Date.now();
+      const list = alarmsRef.current;
+      const due = list.find((a) => !a.notified && a.startAt <= now);
+      if (!due) return;
+      const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+      const watchingUrl =
+        tab && isPlayerUrl(tab.url) ? playerParams(tab.url).stream : '';
+      const watchingSame = watchingUrl !== '' && watchingUrl === due.streamUrl;
+      const visible = document.visibilityState === 'visible' && !document.hidden;
+      setAlarms((prev) =>
+        prev.map((a) => (a.id === due.id ? { ...a, notified: true } : a))
+      );
+      if (watchingSame) {
+        void cancelNativeAlarm(due.id);
+        return;
+      }
+      if (visible) {
+        void cancelNativeAlarm(due.id);
+        setDueBanner(due);
+      } else {
+        void notifyAlarmNow(due);
+      }
+    };
+    check();
+    const t = window.setInterval(check, 5000);
+    return () => window.clearInterval(t);
+  }, [alarmsEnabled]);
+
+  // Le bannière interne disparaît après 30 s
+  useEffect(() => {
+    if (!dueBanner) return;
+    const t = window.setTimeout(() => setDueBanner(null), 30000);
+    return () => window.clearTimeout(t);
+  }, [dueBanner]);
+
+  const watchAlarmNow = useCallback(
+    (alarm: ProgramAlarm) => {
+      setDueBanner(null);
+      void openStreamInPlayer({
+        id: uid(),
+        url: alarm.streamUrl,
+        pageUrl: alarm.pageUrl || HOME_URL,
+        kind: detectMediaKind(alarm.streamUrl) ?? 'video',
+        title: alarm.title || alarm.channelLabel,
+        detectedAt: Date.now()
+      });
+    },
+    [openStreamInPlayer]
+  );
+
+  const addAlarm = useCallback((alarm: ProgramAlarm) => {
+    setAlarms((prev) => [...prev, alarm]);
+    showToast('Alerte créée pour le début du programme.');
+  }, []);
+
+  const removeAlarm = useCallback((id: string) => {
+    void cancelNativeAlarm(id);
+    setAlarms((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  /* Ouverture d'un flux depuis une notification (app fermée) */
+  const openStreamUrlNow = useCallback(
+    (streamUrl: string) => {
+      void openStreamInPlayer({
+        id: uid(),
+        url: streamUrl,
+        pageUrl: HOME_URL,
+        kind: detectMediaKind(streamUrl) ?? 'video',
+        detectedAt: Date.now()
+      });
+    },
+    [openStreamInPlayer]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const pending = await consumePendingOpenUrl();
+      if (!cancelled && pending) openStreamUrlNow(pending);
+    })();
+    const electron = electronRef.current;
+    let unsub: (() => void) | undefined;
+    if (electron) {
+      unsub = electron.onOpenStreamRequest((streamUrl) => {
+        if (streamUrl) openStreamUrlNow(streamUrl);
+      });
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void consumePendingOpenUrl().then((pending) => {
+          if (pending) openStreamUrlNow(pending);
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      unsub?.();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [openStreamUrlNow]);
+
   useEffect(() => {
     if (!addressEditing && activeTab) {
       setAddressDraft(activeTab.url === HOME_URL ? '' : displayAddress(activeTab.url));
@@ -1092,7 +1351,10 @@ export default function App() {
           autoplay={settings.autoplay}
           keepAwake={settings.keepAwake}
           autoReconnect={settings.autoReconnect}
-          onBack={() => void closeTab(activeTab.id)}
+          onBack={exitPlayer}
+          onNextStream={() => playAdjacent(1)}
+          onPreviousStream={() => playAdjacent(-1)}
+          onEnded={() => playAdjacent(1)}
         />
       );
     }
@@ -1402,6 +1664,11 @@ export default function App() {
           onHistory={() => setPanel('history')}
           onDownloads={() => setPanel('downloads')}
           onStreams={() => setPanel('streams')}
+          onAlarms={() => {
+            setAlarmDraft(null);
+            setPanel('alarms');
+          }}
+          alarmCount={alarms.filter((a) => !a.notified && a.startAt > Date.now()).length}
           onSettings={() => setPanel('settings')}
           onClose={() => setPanel(null)}
         />
@@ -1446,10 +1713,34 @@ export default function App() {
               <StreamsPanel
                 streams={streams}
                 onPlay={(s) => void openStreamInPlayer(s)}
+                onCreateAlarm={(s) => {
+                  setAlarmDraft({
+                    title: s.title || hostOf(s.pageUrl || s.url),
+                    streamUrl: s.url,
+                    pageUrl: s.pageUrl
+                  });
+                  setPanel('alarms');
+                }}
                 onClear={() => {
                   setStreams([]);
                   saveJson('roost.streams.manual', []);
                 }}
+                onClose={() => setPanel(null)}
+              />
+            )}
+            {panel === 'alarms' && (
+              <AlarmsPanel
+                alarms={alarms}
+                draft={alarmDraft}
+                enabled={alarmsEnabled}
+                onAdd={addAlarm}
+                onRemove={removeAlarm}
+                onClearPast={() =>
+                  setAlarms((prev) =>
+                    prev.filter((a) => !a.notified && a.startAt > Date.now())
+                  )
+                }
+                onToggleEnabled={(on) => updateSettings({ alarmsEnabled: on })}
                 onClose={() => setPanel(null)}
               />
             )}
@@ -1482,6 +1773,24 @@ export default function App() {
             )}
           </aside>
         </>
+      )}
+
+      {dueBanner && (
+        <div className="alarm-banner" role="alertdialog" aria-label="Alerte programme">
+          <span className="alarm-banner-ico">
+            <AlarmClock size={22} />
+          </span>
+          <span className="alarm-banner-text">
+            <strong>C'est l'heure de «&nbsp;{dueBanner.title}&nbsp;»</strong>
+            {dueBanner.channelLabel && <span> — {dueBanner.channelLabel}</span>}
+          </span>
+          <button className="primary-btn" data-tv-focus onClick={() => watchAlarmNow(dueBanner)}>
+            Regarder
+          </button>
+          <button className="mini-btn" data-tv-focus onClick={() => setDueBanner(null)}>
+            Annuler
+          </button>
+        </div>
       )}
 
       {toast && <div className="toast">{toast}</div>}
@@ -1712,9 +2021,9 @@ function SettingsPanel(props: {
         <div className="setting-group">
           <h3>Navigateur</h3>
           <SettingRow
-            title="Contenu mixte autorisé"
-            on={settings.allowMixedContent}
-            onToggle={() => onChange({ allowMixedContent: !settings.allowMixedContent })}
+            title="Alertes programme"
+            on={settings.alarmsEnabled !== false}
+            onToggle={() => onChange({ alarmsEnabled: settings.alarmsEnabled === false })}
           />
           <SettingRow
             title="En-têtes CSP / X-Frame-Options"
@@ -1887,6 +2196,7 @@ function SettingsPanel(props: {
 function StreamsPanel(props: {
   streams: DetectedStream[];
   onPlay: (s: DetectedStream) => void;
+  onCreateAlarm: (s: DetectedStream) => void;
   onClear: () => void;
   onClose: () => void;
 }) {
@@ -1907,6 +2217,15 @@ function StreamsPanel(props: {
                     <br />
                     <span className="row-sub">{hostOf(s.url)}</span>
                   </span>
+                  <button
+                    className="icon-btn"
+                    data-tv-focus
+                    aria-label="Créer une alerte pour ce flux"
+                    title="Alerte au début du programme"
+                    onClick={() => props.onCreateAlarm(s)}
+                  >
+                    <AlarmClock size={16} />
+                  </button>
                   <button className="mini-btn" data-tv-focus onClick={() => props.onPlay(s)}>
                     <Play size={14} /> Lire
                   </button>
@@ -1916,6 +2235,180 @@ function StreamsPanel(props: {
             <button className="danger-btn" style={{ marginTop: 14 }} onClick={props.onClear} data-tv-focus>
               <Trash2 size={15} /> Effacer la liste
             </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function AlarmsPanel(props: {
+  alarms: ProgramAlarm[];
+  draft: { title?: string; streamUrl?: string; pageUrl?: string } | null;
+  enabled: boolean;
+  onAdd: (alarm: ProgramAlarm) => void;
+  onRemove: (id: string) => void;
+  onClearPast: () => void;
+  onToggleEnabled: (on: boolean) => void;
+  onClose: () => void;
+}) {
+  const defaultWhen = () => {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setSeconds(0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const [title, setTitle] = useState(props.draft?.title ?? '');
+  const [channelLabel, setChannelLabel] = useState('');
+  const [when, setWhen] = useState(defaultWhen);
+  const [streamUrl, setStreamUrl] = useState(props.draft?.streamUrl ?? '');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const sorted = [...props.alarms].sort((a, b) => a.startAt - b.startAt);
+  const now = Date.now();
+  const hasPast = sorted.some((a) => a.notified || a.startAt <= now);
+
+  const fmtDate = (ts: number) =>
+    new Date(ts).toLocaleString('fr-FR', {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+  const submit = () => {
+    const startAt = new Date(when).getTime();
+    if (!title.trim()) {
+      setFormError('Donnez un titre au programme (ex. le nom de l’émission).');
+      return;
+    }
+    if (!Number.isFinite(startAt)) {
+      setFormError('Choisissez une date et une heure de début valides.');
+      return;
+    }
+    if (!streamUrl.trim()) {
+      setFormError('Indiquez le flux de la chaîne à ouvrir quand l’alerte sonne (utilisez le bouton horloge dans « Flux détectés »).');
+      return;
+    }
+    setFormError(null);
+    props.onAdd({
+      id: uid(),
+      title: title.trim(),
+      channelLabel: channelLabel.trim(),
+      startAt,
+      streamUrl: streamUrl.trim(),
+      pageUrl: props.draft?.pageUrl ?? '',
+      createdAt: Date.now()
+    });
+    setTitle('');
+    setChannelLabel('');
+    setStreamUrl('');
+  };
+
+  return (
+    <>
+      <PanelHeader title="Alertes programme" onBack={props.onClose} />
+      <div className="drawer-body">
+        <div className="setting-group">
+          <SettingRow
+            title="Alertes activées"
+            on={props.enabled}
+            onToggle={() => props.onToggleEnabled(!props.enabled)}
+          />
+        </div>
+
+        <div className="alarm-form">
+          <h3>Nouvelle alerte</h3>
+          <label className="alarm-field">
+            <span>Programme</span>
+            <input
+              className="alarm-input"
+              data-tv-focus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ex. Journal de 20h"
+            />
+          </label>
+          <label className="alarm-field">
+            <span>Chaîne (optionnel)</span>
+            <input
+              className="alarm-input"
+              data-tv-focus
+              value={channelLabel}
+              onChange={(e) => setChannelLabel(e.target.value)}
+              placeholder="Ex. 6TER"
+            />
+          </label>
+          <label className="alarm-field">
+            <span>Début du programme</span>
+            <input
+              className="alarm-input"
+              data-tv-focus
+              type="datetime-local"
+              value={when}
+              onChange={(e) => setWhen(e.target.value)}
+            />
+          </label>
+          <label className="alarm-field">
+            <span>Flux à ouvrir</span>
+            <input
+              className="alarm-input"
+              data-tv-focus
+              value={streamUrl}
+              onChange={(e) => setStreamUrl(e.target.value)}
+              placeholder="Adresse du flux (.m3u8, .mpd…)"
+            />
+          </label>
+          {formError && <p className="alarm-form-error">{formError}</p>}
+          <button className="primary-btn" data-tv-focus onClick={submit}>
+            <AlarmClock size={16} /> Créer l’alerte
+          </button>
+          <p className="empty-note alarm-help">
+            Au début du programme : silencieux si vous regardez déjà cette chaîne,
+            bannière dans l’app si vous regardez autre chose, notification système
+            si l’app est fermée.
+          </p>
+        </div>
+
+        {sorted.length === 0 ? (
+          <div className="empty-note">Aucune alerte programme.</div>
+        ) : (
+          <>
+            <div className="list-panel recent-card">
+              {sorted.map((a) => {
+                const past = a.notified === true || a.startAt <= now;
+                return (
+                  <div key={a.id} className={`list-row alarm-row${past ? ' is-past' : ''}`}>
+                    <span className="kind-badge">
+                      <AlarmClock size={13} />
+                    </span>
+                    <span className="row-main">
+                      <span className="row-title">{a.title}</span>
+                      <br />
+                      <span className="row-sub">
+                        {fmtDate(a.startAt)}
+                        {a.channelLabel ? ` — ${a.channelLabel}` : ''}
+                        {past ? ' · passée' : ''}
+                      </span>
+                    </span>
+                    <button
+                      className="icon-btn"
+                      data-tv-focus
+                      aria-label="Supprimer l’alerte"
+                      onClick={() => props.onRemove(a.id)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            {hasPast && (
+              <button className="danger-btn" style={{ marginTop: 14 }} data-tv-focus onClick={props.onClearPast}>
+                <Trash2 size={15} /> Nettoyer les alertes passées
+              </button>
+            )}
           </>
         )}
       </div>
@@ -2145,6 +2638,8 @@ function MenuSheet(props: {
   onHistory: () => void;
   onDownloads: () => void;
   onStreams: () => void;
+  onAlarms: () => void;
+  alarmCount: number;
   onSettings: () => void;
   onClose: () => void;
 }) {
@@ -2201,6 +2696,12 @@ function MenuSheet(props: {
             label="Flux détectés"
             badge={props.streamCount}
             onClick={props.onStreams}
+          />
+          <Row
+            icon={<AlarmClock size={22} />}
+            label="Alertes programme"
+            badge={props.alarmCount}
+            onClick={props.onAlarms}
           />
           <Row icon={<SettingsIcon size={22} />} label="Paramètres" onClick={props.onSettings} />
         </div>

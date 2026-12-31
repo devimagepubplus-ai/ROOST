@@ -26,6 +26,7 @@ export interface BrowserSettings {
   tvMode: boolean;
   autoReconnect: boolean;
   blockAds: boolean;
+  alarmsEnabled: boolean;
   searchEngine: SearchEngine;
   maxTabs: number;
   tunnel: TunnelConfig;
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: BrowserSettings = {
   tvMode: false,
   autoReconnect: true,
   blockAds: false,
+  alarmsEnabled: true,
   searchEngine: 'duckduckgo',
   maxTabs: 16,
   tunnel: {
@@ -78,6 +80,24 @@ export interface DetectedStream {
   mime?: string;
   title?: string;
   detectedAt: number;
+}
+
+/**
+ * Alerte programme (réveil sur un programme à venir).
+ * ROOST ne dispose pas de source EPG intégrée : l'alerte est créée
+ * manuellement (panneau Alertes) ou depuis un flux détecté.
+ * - startAt : début du programme (epoch ms)
+ * - streamUrl : flux à ouvrir quand l'alerte sonne (même chaîne = silencieux)
+ */
+export interface ProgramAlarm {
+  id: string;
+  title: string;
+  channelLabel: string;
+  startAt: number;
+  streamUrl: string;
+  pageUrl: string;
+  createdAt: number;
+  notified?: boolean;
 }
 
 export interface Bookmark {

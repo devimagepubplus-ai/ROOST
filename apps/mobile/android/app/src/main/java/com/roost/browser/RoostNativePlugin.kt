@@ -33,6 +33,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResult
+import androidx.activity.OnBackPressedCallback
+import androidx.core.app.ActivityCompat
 import androidx.webkit.ProxyConfig
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -93,6 +95,10 @@ class RoostNativePlugin : Plugin() {
     private var pendingWgConfigText: String? = null
 
     @Volatile private var blockAdsEnabled = false
+
+    // Pull-to-refresh : désactivé par le shell quand le lecteur vidéo est ouvert
+    @Volatile private var pullToRefreshEnabled = true
+    private var backCallbackRegistered = false
 
     private val adHostPatterns = listOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
@@ -293,12 +299,9 @@ class RoostNativePlugin : Plugin() {
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.textZoom = 100
         s.mediaPlaybackRequiresUserGesture = !autoplayEnabled
+        // Contenu mixte HTTP/HTTPS définitivement autorisé (flux IPTV/streaming)
         @Suppress("DEPRECATION")
-        s.mixedContentMode = if (mixedContent) {
-            WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        } else {
-            WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        }
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         customUserAgent?.let { s.userAgentString = it }
         try {
             CookieManager.getInstance().setAcceptCookie(true)
@@ -544,6 +547,7 @@ class RoostNativePlugin : Plugin() {
         try {
             var pinchBlocked = false
             var pulling = false
+            var downHasVideo = false
             var downRawX = 0f
             var downRawY = 0f
             val density = wv.resources.displayMetrics.density
@@ -561,9 +565,22 @@ class RoostNativePlugin : Plugin() {
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         pinchBlocked = false
+                        downHasVideo = false
                         downRawX = event.rawX
                         downRawY = event.rawY
                         resetPull(false)
+                        // Vidéo en cours sur la page : le swipe vertical ne doit
+                        // pas recharger la page (pull-to-refresh supprimé).
+                        try {
+                            wv.evaluateJavascript(
+                                "(function(){var v=document.querySelector('video');" +
+                                    "return !!(v&&v.readyState>=2&&(!v.paused||v.currentTime>0));})()"
+                            ) { result ->
+                                downHasVideo = result == "true"
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.w("RoostNative", "video probe failed", e)
+                        }
                         val now = System.currentTimeMillis()
                         val last = lastChromeTapByTab[id] ?: 0L
                         if (now - last > 800) {
@@ -587,6 +604,7 @@ class RoostNativePlugin : Plugin() {
                             if (!pulling) {
                                 val canScrollUp = wv.canScrollVertically(-1)
                                 if (!isNativeFullscreen && !canScrollUp &&
+                                    pullToRefreshEnabled && !downHasVideo &&
                                     dy > slopPx && dy > kotlin.math.abs(dx) * 1.4f
                                 ) {
                                     pulling = true
@@ -607,7 +625,8 @@ class RoostNativePlugin : Plugin() {
                         pinchBlocked = false
                         if (pulling) {
                             val refresh = event.actionMasked == MotionEvent.ACTION_UP &&
-                                (event.rawY - downRawY) > triggerPx
+                                (event.rawY - downRawY) > triggerPx &&
+                                pullToRefreshEnabled && !downHasVideo
                             resetPull(true)
                             if (refresh) {
                                 wv.reload()
@@ -978,5 +997,206 @@ class RoostNativePlugin : Plugin() {
         } catch (e: Exception) {
             android.util.Log.w("RoostNative", "enqueueDownload failed", e)
         }
+    }
+
+    /* ---------------- Retour système / navigation ---------------- */
+
+    @PluginMethod
+    fun registerOnBackPressed(call: PluginCall) {
+        try {
+            if (!backCallbackRegistered) {
+                backCallbackRegistered = true
+                activity.onBackPressedDispatcher.addCallback(
+                    activity,
+                    object : OnBackPressedCallback(true) {
+                        override fun handleOnBackPressed() {
+                            val act = activity ?: return
+                            act.runOnUiThread {
+                                try {
+                                    val webView = bridge.webView
+                                    if (webView == null) {
+                                        act.finish()
+                                        return@runOnUiThread
+                                    }
+                                    webView.evaluateJavascript(
+                                        "window.__roostOnBack ? (window.__roostOnBack(), 'handled') : 'unhandled'"
+                                    ) { result ->
+                                        if (result != "\"handled\"") {
+                                            act.finish()
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.w("RoostNative", "back bridge failed", e)
+                                    act.finish()
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "registerOnBackPressed failed", e)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun exitApp(call: PluginCall) {
+        try {
+            activity?.finishAffinity()
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "exitApp failed", e)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    /* ---------------- Pull-to-refresh ---------------- */
+
+    @PluginMethod
+    fun setPullToRefreshEnabled(call: PluginCall) {
+        pullToRefreshEnabled = call.getBoolean("enabled", true) ?: true
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    /* ---------------- Alertes programme ---------------- */
+
+    @PluginMethod
+    fun setAlarms(call: PluginCall) {
+        try {
+            val ctx = context
+            val arr = call.getArray("alarms")
+            val newList = mutableListOf<org.json.JSONObject>()
+            val newIds = HashSet<String>()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    newList.add(item)
+                    item.optString("id").takeIf { it.isNotBlank() }?.let { newIds.add(it) }
+                }
+            }
+            // Annuler les alarmes retirées depuis le shell
+            for (old in AlarmSupport.readList(ctx)) {
+                val oldId = old.optString("id")
+                if (oldId.isNotBlank() && oldId !in newIds) {
+                    AlarmSupport.cancel(ctx, oldId)
+                }
+            }
+            AlarmSupport.writeList(ctx, newList)
+            val now = System.currentTimeMillis()
+            for (alarm in newList) {
+                val startAt = alarm.optLong("startAt", 0L)
+                if (startAt > now) {
+                    AlarmSupport.schedule(
+                        ctx,
+                        alarm.optString("id"),
+                        startAt,
+                        alarm.optString("title"),
+                        alarm.optString("channelLabel"),
+                        alarm.optString("streamUrl")
+                    )
+                }
+            }
+            // Permission notifications (Android 13+)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    try {
+                        ActivityCompat.requestPermissions(
+                            activity,
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            4101
+                        )
+                    } catch (e: Exception) {
+                        android.util.Log.w("RoostAlarms", "request permission failed", e)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RoostAlarms", "setAlarms failed", e)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getFiredAlarmIds(call: PluginCall) {
+        val ret = JSObject()
+        try {
+            val arr = org.json.JSONArray()
+            AlarmSupport.firedIds(context).forEach { arr.put(it) }
+            ret.put("ids", arr)
+        } catch (e: Exception) {
+            ret.put("ids", org.json.JSONArray())
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun cancelAlarm(call: PluginCall) {
+        val id = call.getString("id")
+        if (!id.isNullOrBlank()) {
+            AlarmSupport.cancel(context, id)
+            val remaining = AlarmSupport.readList(context)
+                .filter { it.optString("id") != id }
+            AlarmSupport.writeList(context, remaining)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun notifyAlarm(call: PluginCall) {
+        val title = call.getString("title", "Alerte programme") ?: "Alerte programme"
+        val channel = call.getString("channelLabel", "") ?: ""
+        val streamUrl = call.getString("streamUrl")
+        AlarmSupport.showNotification(
+            context,
+            (title + streamUrl.orEmpty()).hashCode(),
+            title,
+            channel,
+            streamUrl
+        )
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getPendingOpenUrl(call: PluginCall) {
+        val ret = JSObject()
+        val url = MainActivity.pendingOpenUrl
+        MainActivity.pendingOpenUrl = null
+        if (url.isNullOrBlank()) ret.put("url", JSObject.NULL) else ret.put("url", url)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun openExternalUrl(call: PluginCall) {
+        val url = call.getString("url")
+        var ok = false
+        if (!url.isNullOrBlank()) {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                ok = true
+            } catch (e: Exception) {
+                android.util.Log.w("RoostNative", "openExternalUrl failed", e)
+            }
+        }
+        val ret = JSObject()
+        ret.put("ok", ok)
+        call.resolve(ret)
     }
 }

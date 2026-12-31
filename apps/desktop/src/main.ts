@@ -3,8 +3,10 @@ import {
   BrowserView,
   BrowserWindow,
   ipcMain,
+  Notification,
   powerSaveBlocker,
   session,
+  shell,
   type Session
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
@@ -21,6 +23,7 @@ import {
   type BrowserSettings,
   type DetectedStream,
   type DownloadItem,
+  type ProgramAlarm,
   type RoostTab,
   type TunnelStatus
 } from '@roost/core';
@@ -99,6 +102,63 @@ function send(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+/* ---------------- Alertes programme (notifications) ---------------- */
+
+let alarmList: ProgramAlarm[] = [];
+const firedAlarmIds = new Set<string>();
+let alarmTimer: NodeJS.Timeout | null = null;
+
+function hasFutureAlarms(): boolean {
+  const now = Date.now();
+  return alarmList.some((a) => a.startAt > now && !firedAlarmIds.has(a.id));
+}
+
+function bringWindowForward(streamUrl?: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+  } else {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+  if (streamUrl) {
+    setTimeout(() => send('roost://open-stream', streamUrl), 600);
+  }
+}
+
+function showAlarmNotification(alarm: ProgramAlarm): void {
+  try {
+    if (!Notification.isSupported()) return;
+    const n = new Notification({
+      title: alarm.title || 'Alerte programme',
+      body: alarm.channelLabel
+        ? `${alarm.channelLabel} commence maintenant`
+        : 'Le programme commence maintenant'
+    });
+    n.on('click', () => bringWindowForward(alarm.streamUrl || undefined));
+    n.show();
+  } catch {
+    /* best effort */
+  }
+}
+
+function checkAlarms(): void {
+  const now = Date.now();
+  for (const alarm of alarmList) {
+    if (firedAlarmIds.has(alarm.id) || alarm.startAt > now) continue;
+    // Fenêtre présente : le shell web gère le déclenchement contextuel
+    // (silencieux / bannière interne / notification via IPC si masquée).
+    if (mainWindow && !mainWindow.isDestroyed()) continue;
+    firedAlarmIds.add(alarm.id);
+    showAlarmNotification(alarm);
+  }
+}
+
+function startAlarmScheduler(): void {
+  if (alarmTimer) return;
+  alarmTimer = setInterval(checkAlarms, 15000);
 }
 
 function updateTunnelStatus(status: TunnelStatus): void {
@@ -759,7 +819,8 @@ function createView(id: string, url: string, isPrivate = false): BrowserView {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
-      allowRunningInsecureContent: settings.allowMixedContent,
+      // Contenu mixte HTTP/HTTPS définitivement autorisé (flux IPTV/streaming)
+      allowRunningInsecureContent: true,
       autoplayPolicy: settings.autoplay
         ? 'no-user-gesture-required'
         : 'user-gesture-required'
@@ -795,6 +856,13 @@ function createView(id: string, url: string, isPrivate = false): BrowserView {
       (input.key === 'F5' || (input.control && input.key.toLowerCase() === 'r'))
     ) {
       wc.reload();
+      event.preventDefault();
+    }
+    if (
+      input.type === 'keyDown' &&
+      ((input.alt && input.key === 'ArrowLeft') || input.key === 'BrowserBack')
+    ) {
+      send('roost://back-pressed', {});
       event.preventDefault();
     }
     if (input.type === 'keyDown' && input.key === 'F12') {
@@ -890,7 +958,9 @@ function createWindow(): BrowserWindow {
       preload: PRELOAD_PATH,
       sandbox: false,
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      // Le shell héberge le lecteur interne : contenu mixte toujours autorisé
+      allowRunningInsecureContent: true
     }
   });
   mainWindow = win;
@@ -911,6 +981,22 @@ function createWindow(): BrowserWindow {
     if (input.type === 'keyDown' && input.key === 'F12') {
       win.webContents.toggleDevTools();
       event.preventDefault();
+    }
+    if (
+      input.type === 'keyDown' &&
+      ((input.alt && input.key === 'ArrowLeft') || input.key === 'BrowserBack')
+    ) {
+      send('roost://back-pressed', {});
+      event.preventDefault();
+    }
+  });
+
+  // Alertes programme à venir : la fenêtre se masque au lieu de quitter,
+  // pour que le rappel puisse sonner même app fermée visiblement.
+  win.on('close', (event) => {
+    if (hasFutureAlarms()) {
+      event.preventDefault();
+      win.hide();
     }
   });
 
@@ -965,6 +1051,24 @@ function registerIpc(): void {
       autoUpdater.quitAndInstall();
     } catch {
     }
+  });
+
+  ipcMain.handle('roost:notify-alarm', (_e, alarm: ProgramAlarm) => {
+    if (alarm && typeof alarm === 'object') showAlarmNotification(alarm);
+  });
+
+  ipcMain.handle('roost:set-alarms', (_e, alarms: ProgramAlarm[]) => {
+    alarmList = Array.isArray(alarms) ? alarms.filter((a) => a && typeof a === 'object') : [];
+    const ids = new Set(alarmList.map((a) => a.id));
+    for (const firedId of [...firedAlarmIds]) {
+      if (!ids.has(firedId)) firedAlarmIds.delete(firedId);
+    }
+  });
+
+  ipcMain.handle('roost:get-fired-alarms', () => [...firedAlarmIds]);
+
+  ipcMain.handle('roost:open-external', async (_e, url: string) => {
+    if (url && typeof url === 'string') await shell.openExternal(url);
   });
 
   ipcMain.handle('roost:get-settings', () => settings);
@@ -1082,6 +1186,7 @@ app.whenReady().then(async () => {
   configureSession();
   registerIpc();
   createWindow();
+  startAlarmScheduler();
   applyKeepAwake();
   await applyProxy();
   initAutoUpdate();
