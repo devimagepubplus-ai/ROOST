@@ -29,6 +29,8 @@ const requireModern = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, '..');
 const DEBUG_PORT = 9222;
+// Délai packagé plus large : extraction AppImage + premier lancement
+// peuvent être lents sur les runners partagés.
 const DEADLINE_MS = process.env.ROOST_SMOKE_PACKAGED === '1' ? 240000 : 150000;
 let appLogTail = '';
 let childExitCode = null;
