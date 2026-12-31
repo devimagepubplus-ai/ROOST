@@ -130,6 +130,22 @@ function bringWindowForward(streamUrl?: string): void {
 
 function showAlarmNotification(alarm: ProgramAlarm): void {
   try {
+    // Notification de site (cloche IPTV) alors que l'app est au premier
+    // plan : bloc flottant dans le shell web plutôt que notification système.
+    if (
+      alarm.id.startsWith('site-') &&
+      mainWindow &&
+      !mainWindow.isDestroyed() &&
+      mainWindow.isVisible() &&
+      mainWindow.isFocused()
+    ) {
+      send('roost://site-notification', {
+        title: alarm.title,
+        body: alarm.channelLabel,
+        pageUrl: alarm.pageUrl
+      });
+      return;
+    }
     if (!Notification.isSupported()) return;
     const n = new Notification({
       title: alarm.title || 'Alerte programme',
@@ -137,7 +153,17 @@ function showAlarmNotification(alarm: ProgramAlarm): void {
         ? `${alarm.channelLabel} commence maintenant`
         : 'Le programme commence maintenant'
     });
-    n.on('click', () => bringWindowForward(alarm.streamUrl || undefined));
+    n.on('click', () => {
+      if (alarm.streamUrl) {
+        bringWindowForward(alarm.streamUrl);
+      } else if (alarm.pageUrl) {
+        bringWindowForward();
+        const pageUrl = alarm.pageUrl;
+        setTimeout(() => send('roost://open-tab-request', pageUrl), 400);
+      } else {
+        bringWindowForward();
+      }
+    });
     n.show();
   } catch {
     /* best effort */
@@ -841,6 +867,18 @@ function createView(id: string, url: string, isPrivate = false): BrowserView {
     return { action: 'deny' };
   });
 
+  wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame) return;
+    try {
+        send('roost://main-frame-error', {
+          id,
+        url: validatedURL,
+        description: errorDescription
+      });
+    } catch {
+      /* ignore */
+    }
+  });
   wc.on('did-start-loading', () => pushTabInfo(id));
   wc.on('did-stop-loading', () => pushTabInfo(id));
   wc.on('did-finish-load', () => pushTabInfo(id));

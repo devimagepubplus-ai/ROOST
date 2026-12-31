@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type {
   BrowserSettings,
   DetectedStream,
@@ -76,5 +76,52 @@ contextBridge.exposeInMainWorld('roost', {
     ipcRenderer.invoke('roost:open-external', url),
   onBackPressed: (cb: () => void) => subscribe('roost://back-pressed', () => cb()),
   onOpenStreamRequest: (cb: (streamUrl: string) => void) =>
-    subscribe('roost://open-stream', cb)
+    subscribe('roost://open-stream', cb),
+  onMainFrameError: (
+    cb: (data: { id?: string; url?: string; description?: string }) => void
+  ) => subscribe('roost://main-frame-error', cb),
+  onSiteNotification: (
+    cb: (data: { title?: string; body?: string; pageUrl?: string }) => void
+  ) => subscribe('roost://site-notification', cb)
 });
+
+// Relais des notifications de sites (ex. cloche programme IPTV) vers
+// les notifications système ROOST, tous contextes confondus.
+contextBridge.exposeInMainWorld(
+  '__roostPostNotification',
+  (title: string, body: string, pageUrl: string) => {
+    void ipcRenderer
+      .invoke('roost:notify-alarm', {
+        id: `site-${Date.now()}`,
+        title: title || 'Notification',
+        channelLabel: body || '',
+        startAt: Date.now(),
+        streamUrl: '',
+        pageUrl: pageUrl || '',
+        createdAt: Date.now()
+      })
+      .catch(() => undefined);
+  }
+);
+
+// Shim window.Notification dans le monde principal de la page :
+// les sites IPTV utilisent l'API Notification pour leurs alertes
+// programme ; on la relaie vers le pont ci-dessus.
+const NOTIFY_SHIM =
+  "(function(){try{if(window.__roostNotifyShim)return;window.__roostNotifyShim=true;" +
+  "var bridge=window.__roostPostNotification;if(!bridge)return;" +
+  "function RN(title,options){var o=options||{};this.title=title||'';this.body=o.body||'';" +
+  "try{bridge(this.title,this.body,location.href);}catch(e){}" +
+  "var s=this;setTimeout(function(){try{if(s.onshow)s.onshow();}catch(e){}},0);}" +
+  "RN.permission='granted';" +
+  "RN.requestPermission=function(cb){if(typeof cb==='function'){try{cb('granted');}catch(e){}}" +
+  "return Promise.resolve('granted');};" +
+  "RN.maxActions=0;window.Notification=RN;}catch(e){}})();";
+
+try {
+  void webFrame
+    .executeJavaScriptInIsolatedWorld(0, [{ code: NOTIFY_SHIM, url: '' }], true)
+    .catch(() => undefined);
+} catch {
+  /* best effort */
+}

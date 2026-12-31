@@ -102,6 +102,24 @@ export interface ProgramAlarm {
   notified?: boolean;
 }
 
+/**
+ * Domaines miroirs : plusieurs domaines mènent à la même source (les sites
+ * IPTV changent régulièrement de domaine). Quand un domaine est mort,
+ * l'app réessaie automatiquement les autres domaines du même groupe.
+ */
+export const MIRROR_GROUPS: string[][] = [
+  ['huhu.to', 'huhu.bz'],
+  ['oha.to', 'oha.online', 'oha.cx']
+];
+
+export function mirrorHostsFor(host: string): string[] {
+  const h = host.toLowerCase().replace(/^www\./, '');
+  for (const group of MIRROR_GROUPS) {
+    if (group.includes(h)) return group;
+  }
+  return [];
+}
+
 export interface Bookmark {
   id: string;
   title: string;

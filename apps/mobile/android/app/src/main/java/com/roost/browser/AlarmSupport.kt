@@ -143,7 +143,8 @@ object AlarmSupport {
         notifId: Int,
         title: String,
         channelLabel: String,
-        streamUrl: String?
+        streamUrl: String?,
+        pageUrl: String? = null
     ) {
         try {
             ensureChannel(ctx)
@@ -152,6 +153,7 @@ object AlarmSupport {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
                     Intent.FLAG_ACTIVITY_SINGLE_TOP
                 if (!streamUrl.isNullOrBlank()) putExtra("url", streamUrl)
+                if (!pageUrl.isNullOrBlank()) putExtra("pageUrl", pageUrl)
             }
             val contentIntent = PendingIntent.getActivity(
                 ctx,

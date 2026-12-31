@@ -9,6 +9,7 @@ import {
 import {
   AlarmClock,
   ArrowLeft,
+  Bell,
   Bookmark,
   ChevronLeft,
   ChevronRight,
@@ -60,6 +61,7 @@ import {
   type RoostTab,
   type SearchEngine,
   type TunnelMode,
+  mirrorHostsFor,
   type TunnelStatus
 } from '@roost/core';
 import MediaPlayer from './MediaPlayer';
@@ -67,6 +69,7 @@ import {
   applySettingsToNative,
   cancelNativeAlarm,
   consumePendingOpenUrl,
+  consumePendingOpenPageUrl,
   exitAppNative,
   getElectronBridge,
   getNativeFiredAlarmIds,
@@ -75,6 +78,7 @@ import {
   isNativePlatform,
   notifyAlarmNow,
   setBackHandler,
+  setNativeAppVisible,
   syncAlarmsToNative,
   type ElectronBridge,
   type ViewBounds
@@ -354,6 +358,20 @@ export default function App() {
     loadJson<ProgramAlarm[]>('roost.alarms', [])
   );
   const [dueBanner, setDueBanner] = useState<ProgramAlarm | null>(null);
+  // Notification de site (ex. cloche programme des sites IPTV) reçue app
+  // au premier plan : bloc flottant par-dessus le contenu.
+  const [siteAlert, setSiteAlert] = useState<{
+    title: string;
+    body: string;
+    pageUrl: string;
+  } | null>(null);
+  // Échec de chargement sur tous les domaines miroirs d'un site.
+  const [mirrorFailed, setMirrorFailed] = useState<{
+    tabId: string;
+    url: string;
+  } | null>(null);
+  const mirrorTriedRef = useRef<Set<string>>(new Set());
+  const mirrorBusyRef = useRef<Map<string, number>>(new Map());
   const [alarmDraft, setAlarmDraft] = useState<{
     title?: string;
     streamUrl?: string;
@@ -577,6 +595,11 @@ export default function App() {
         );
       });
       if (updated.url) recordScreen(updated.id, updated.url);
+      if (updated.url) {
+        setMirrorFailed((m) =>
+          m && m.tabId === updated.id && updated.url !== m.url ? null : m
+        );
+      }
       const isPrivTab =
         updated.private === true ||
         tabsRef.current.find((t) => t.id === updated.id)?.private === true;
@@ -649,6 +672,85 @@ export default function App() {
       setNativeFullscreen(false);
     };
 
+    // Erreur de chargement du cadre principal : si le domaine fait partie
+    // d'un groupe de domaines miroirs (huhu.to/huhu.bz, oha.to/oha.online/
+    // oha.cx…), basculer automatiquement sur le prochain domaine vivant.
+    const handleMainFrameError = (data: {
+      id?: string;
+      url?: string;
+      description?: string;
+    }) => {
+      const failedUrl = (data?.url || '').trim();
+      const tabId = data?.id || '';
+      if (!failedUrl || failedUrl === 'about:blank') return;
+      let parsed: URL;
+      try {
+        parsed = new URL(failedUrl);
+      } catch {
+        return;
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+      const hosts = mirrorHostsFor(parsed.hostname);
+      if (!hosts.length) return;
+      const now = Date.now();
+      if (now - (mirrorBusyRef.current.get(tabId) ?? 0) < 1500) return;
+      const bare = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      for (const h of hosts) {
+        if (h === bare) continue;
+        const key = `${tabId}|${h}|${parsed.pathname}${parsed.search}`;
+        if (mirrorTriedRef.current.has(key)) continue;
+        mirrorTriedRef.current.add(key);
+        mirrorBusyRef.current.set(tabId, now);
+        const next = new URL(failedUrl);
+        next.hostname = h;
+        const nextUrl = next.toString();
+        if (electronRef.current) {
+          void electronRef.current.navigate(tabId, nextUrl).catch(() => undefined);
+        } else if (nativeRef.current) {
+          void nativeRef.current.navigateTab({ id: tabId, url: nextUrl }).catch(() => undefined);
+        }
+        showToast(`Domaine injoignable — bascule vers ${h}`);
+        return;
+      }
+      setMirrorFailed({ tabId, url: failedUrl });
+    };
+
+    const handleSiteNotification = (data: {
+      title?: string;
+      body?: string;
+      pageUrl?: string;
+    }) => {
+      setSiteAlert({
+        title: (data?.title || '').trim() || 'Notification',
+        body: (data?.body || '').trim(),
+        pageUrl: (data?.pageUrl || '').trim()
+      });
+    };
+
+    // Le natif signale : la WebView visible affiche une page mais le
+    // retour JS a échoué ou l'historique natif est vide. On resynchronise
+    // l'onglet et on revient à l'accueil dans le même onglet — jamais
+    // de sortie de l'app depuis une page de contenu.
+    const handleBackAtRoot = (data: { id?: string; url?: string }) => {
+      const tabId = data?.id || activeTabIdRef.current;
+      const tab = tabsRef.current.find((t) => t.id === tabId);
+      if (!tab) return;
+      const url = (data?.url || '').trim();
+      if (!url || isInternal(url)) {
+        exitAppNative();
+        return;
+      }
+      suppressPushRef.current = true;
+      const stack = screenStackRef.current;
+      stack.length = 0;
+      stack.push({ tabId: tab.id, url: HOME_URL });
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === tab.id ? { ...t, url: HOME_URL, loading: false } : t
+        )
+      );
+    };
+
     if (electronRef.current) {
       const b = electronRef.current;
       cleanups.push(b.onTabUpdated(handleTabUpdated));
@@ -663,6 +765,8 @@ export default function App() {
       cleanups.push(b.onFullscreenEnter(handleFullscreenEnter));
       cleanups.push(b.onFullscreenExit(handleFullscreenExit));
       cleanups.push(b.onWindowMaximizedChange(setWinMaximized));
+      cleanups.push(b.onMainFrameError(handleMainFrameError));
+      cleanups.push(b.onSiteNotification(handleSiteNotification));
     } else if (nativeRef.current) {
       const p = nativeRef.current;
       void p.addListener('tabUpdated', handleTabUpdated).then((h) =>
@@ -684,6 +788,15 @@ export default function App() {
         cleanups.push(() => void h.remove())
       );
       void p.addListener('fullscreenExit', handleFullscreenExit).then((h) =>
+        cleanups.push(() => void h.remove())
+      );
+      void p.addListener('mainFrameError', handleMainFrameError).then((h) =>
+        cleanups.push(() => void h.remove())
+      );
+      void p.addListener('siteNotification', handleSiteNotification).then((h) =>
+        cleanups.push(() => void h.remove())
+      );
+      void p.addListener('backAtRoot', handleBackAtRoot).then((h) =>
         cleanups.push(() => void h.remove())
       );
     }
@@ -1256,6 +1369,8 @@ export default function App() {
     void (async () => {
       const pending = await consumePendingOpenUrl();
       if (!cancelled && pending) openStreamUrlNow(pending);
+      const page = await consumePendingOpenPageUrl();
+      if (!cancelled && page) void openInTabRef.current(page);
     })();
     const electron = electronRef.current;
     let unsub: (() => void) | undefined;
@@ -1269,6 +1384,9 @@ export default function App() {
         void consumePendingOpenUrl().then((pending) => {
           if (pending) openStreamUrlNow(pending);
         });
+        void consumePendingOpenPageUrl().then((page) => {
+          if (page) void openInTabRef.current(page);
+        });
       }
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -1278,6 +1396,16 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [openStreamUrlNow]);
+
+  // Signale au natif si l'app est au premier plan (routage des
+  // notifications de sites : bloc flottant interne vs système).
+  useEffect(() => {
+    const syncVisibility = () =>
+      setNativeAppVisible(document.visibilityState === 'visible');
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => document.removeEventListener('visibilitychange', syncVisibility);
+  }, []);
 
   useEffect(() => {
     if (!addressEditing && activeTab) {
@@ -1979,6 +2107,89 @@ export default function App() {
           <button className="mini-btn" data-tv-focus onClick={() => setDueBanner(null)}>
             Annuler
           </button>
+        </div>
+      )}
+
+      {siteAlert && (
+        <div className="alarm-banner site-alert-banner" role="alertdialog" aria-label="Notification de site">
+          <span className="alarm-banner-ico">
+            <Bell size={22} />
+          </span>
+          <span className="alarm-banner-text">
+            <strong>{siteAlert.title}</strong>
+            {siteAlert.body && <span> — {siteAlert.body}</span>}
+          </span>
+          {siteAlert.pageUrl && (
+            <button
+              className="primary-btn"
+              data-tv-focus
+              onClick={() => {
+                const u = siteAlert.pageUrl;
+                setSiteAlert(null);
+                void navigateActive(u);
+              }}
+            >
+              Ouvrir
+            </button>
+          )}
+          <button
+            className="mini-btn"
+            data-tv-focus
+            aria-label="Fermer la notification"
+            onClick={() => setSiteAlert(null)}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {mirrorFailed && activeTab && mirrorFailed.tabId === activeTab.id && (
+        <div className="mirror-failed" role="alertdialog" aria-label="Domaine injoignable">
+          <div className="mirror-failed-title">Domaine injoignable</div>
+          <div className="mirror-failed-url">{hostOf(mirrorFailed.url)}</div>
+          <div className="mirror-failed-actions">
+            {mirrorHostsFor(hostOf(mirrorFailed.url))
+              .filter((h) => h !== hostOf(mirrorFailed.url))
+              .map((h) => (
+                <button
+                  key={h}
+                  className="primary-btn"
+                  data-tv-focus
+                  onClick={() => {
+                    try {
+                      const u = new URL(mirrorFailed.url);
+                      u.hostname = h;
+                      const nextUrl = u.toString();
+                      mirrorTriedRef.current.add(
+                        `${mirrorFailed.tabId}|${h}|${u.pathname}${u.search}`
+                      );
+                      mirrorBusyRef.current.set(mirrorFailed.tabId, Date.now());
+                      const tabId = mirrorFailed.tabId;
+                      setMirrorFailed(null);
+                      showToast(`Bascule vers ${h}`);
+                      if (electronRef.current) {
+                        void electronRef.current.navigate(tabId, nextUrl).catch(() => undefined);
+                      } else if (nativeRef.current) {
+                        void nativeRef.current
+                          .navigateTab({ id: tabId, url: nextUrl })
+                          .catch(() => undefined);
+                      }
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                >
+                  Essayer {h}
+                </button>
+              ))}
+            <button
+              className="mini-btn"
+              data-tv-focus
+              onClick={() => setMirrorFailed(null)}
+            >
+              Fermer
+            </button>
+          </div>
         </div>
       )}
 

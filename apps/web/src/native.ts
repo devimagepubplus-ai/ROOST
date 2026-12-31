@@ -50,6 +50,12 @@ export interface ElectronBridge {
   openExternalUrl(url: string): Promise<void>;
   onBackPressed(cb: () => void): () => void;
   onOpenStreamRequest(cb: (streamUrl: string) => void): () => void;
+  onMainFrameError(
+    cb: (data: { id?: string; url?: string; description?: string }) => void
+  ): () => void;
+  onSiteNotification(
+    cb: (data: { title?: string; body?: string; pageUrl?: string }) => void
+  ): () => void;
 }
 
 interface RoostNativePlugin {
@@ -108,6 +114,18 @@ interface RoostNativePlugin {
     eventName: 'fullscreenExit',
     listener: (data: { id?: string }) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'mainFrameError',
+    listener: (data: { id?: string; url?: string; description?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'siteNotification',
+    listener: (data: { title?: string; body?: string; pageUrl?: string; tabId?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'backAtRoot',
+    listener: (data: { id?: string; url?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
   setPullToRefreshEnabled(options: { enabled: boolean }): Promise<{ ok: boolean }>;
   registerOnBackPressed(): Promise<{ ok: boolean }>;
   exitApp(): Promise<{ ok: boolean }>;
@@ -116,6 +134,8 @@ interface RoostNativePlugin {
   cancelAlarm(options: { id: string }): Promise<{ ok: boolean }>;
   notifyAlarm(options: { title: string; channelLabel?: string; streamUrl?: string }): Promise<{ ok: boolean }>;
   getPendingOpenUrl(): Promise<{ url: string | null }>;
+  getPendingOpenPageUrl(): Promise<{ url: string | null }>;
+  setAppVisible(options: { visible: boolean }): Promise<void>;
   openExternalUrl(options: { url: string }): Promise<{ ok: boolean }>;
 }
 
@@ -187,7 +207,14 @@ export function setBackHandler(handler: BackHandler | null): void {
 export function installNativeBackBridge(onQuit: () => void): void {
   const w = window as unknown as { __roostOnBack?: () => string };
   w.__roostOnBack = (): string => {
-    const handled = backHandler ? backHandler() : false;
+    let handled = false;
+    try {
+      handled = backHandler ? backHandler() : false;
+    } catch {
+      // En cas d'erreur du handler, ne jamais quitter l'app sur un coup
+      // de tête : le natif retombera sur son historique.
+      return 'handled';
+    }
     if (!handled) onQuit();
     return handled ? 'handled' : 'quit';
   };
@@ -272,6 +299,26 @@ export async function consumePendingOpenUrl(): Promise<string | null> {
   try {
     if (nativePlugin) {
       const res = await nativePlugin.getPendingOpenUrl();
+      return res.url ?? null;
+    }
+  } catch {
+    /* best effort */
+  }
+  return null;
+}
+
+export function setNativeAppVisible(visible: boolean): void {
+  try {
+    if (nativePlugin) void nativePlugin.setAppVisible({ visible }).catch(() => undefined);
+  } catch {
+    /* best effort */
+  }
+}
+
+export async function consumePendingOpenPageUrl(): Promise<string | null> {
+  try {
+    if (nativePlugin) {
+      const res = await nativePlugin.getPendingOpenPageUrl();
       return res.url ?? null;
     }
   } catch {

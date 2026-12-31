@@ -98,6 +98,18 @@ class RoostNativePlugin : Plugin() {
 
     private var backCallbackRegistered = false
     @Volatile private var lastShownTabId: String? = null
+    private val lastSiteNotifyByTab = ConcurrentHashMap<String, Long>()
+
+    // Le shell web signale si l'app est au premier plan : les notifications
+    // de sites partent alors en bloc flottant interne plutôt qu'en
+    // notification système.
+    @Volatile private var appVisible = true
+
+    @PluginMethod
+    fun setAppVisible(call: PluginCall) {
+        appVisible = call.getBoolean("visible") ?: true
+        call.resolve()
+    }
 
     private val adHostPatterns = listOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
@@ -520,6 +532,59 @@ class RoostNativePlugin : Plugin() {
     }
 
 
+    // Shim window.Notification : les WebViews Android ne gèrent pas les
+    // notifications des sites (ex. cloche programme des sites IPTV).
+    // On remplace l'API par un relais vers les notifications système.
+    private val notifyShimScript =
+        "(function(){try{if(window.__roostNotifyShim)return;window.__roostNotifyShim=true;" +
+            "var bridge=window.__RoostNotify;if(!bridge||!bridge.post)return;" +
+            "function RN(title,options){var o=options||{};this.title=title||'';this.body=o.body||'';" +
+            "try{bridge.post(this.title,this.body,o.icon||'',location.href);}catch(e){}" +
+            "var s=this;setTimeout(function(){try{if(s.onshow)s.onshow();}catch(e){}},0);}" +
+            "RN.permission='granted';" +
+            "RN.requestPermission=function(cb){if(typeof cb==='function'){try{cb('granted');}catch(e){}}" +
+            "return Promise.resolve('granted');};" +
+            "RN.maxActions=0;window.Notification=RN;}catch(e){}})();"
+
+    inner class NotifyBridge(private val tabId: String) {
+        @android.webkit.JavascriptInterface
+        fun post(title: String?, body: String?, icon: String?, pageUrl: String?) {
+            val t = (title ?: "").trim().take(200)
+            if (t.isEmpty()) return
+            val now = System.currentTimeMillis()
+            val last = lastSiteNotifyByTab[tabId] ?: 0L
+            if (now - last < 1500L) return
+            lastSiteNotifyByTab[tabId] = now
+            val b = (body ?: "").trim().take(300)
+            val p = (pageUrl ?: "").trim().take(2000)
+            try {
+                if (appVisible) {
+                    // App au premier plan : bloc flottant dans le shell web,
+                    // pas de notification système en double.
+                    val o = JSObject()
+                    o.put("title", t)
+                    o.put("body", b)
+                    o.put("pageUrl", p)
+                    o.put("tabId", tabId)
+                    notifySafe("siteNotification", o)
+                } else {
+                    activity?.runOnUiThread {
+                        AlarmSupport.showNotification(
+                            context,
+                            ("site:" + tabId + t + b).hashCode(),
+                            t,
+                            b,
+                            null,
+                            p.ifBlank { null }
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("RoostNative", "site notify failed", e)
+            }
+        }
+    }
+
     private fun tabChromeClient(id: String): WebChromeClient {
         return object : WebChromeClient() {
             override fun onReceivedTitle(view: WebView?, title: String?) {
@@ -615,6 +680,11 @@ class RoostNativePlugin : Plugin() {
         webView.webChromeClient = tabChromeClient(id)
         installChromeTapListener(webView, id)
         webView.setDownloadListener(downloadListener(id))
+        try {
+            webView.addJavascriptInterface(NotifyBridge(id), "__RoostNotify")
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "notify bridge failed", e)
+        }
         webView.visibility = View.GONE
         val frame = activity.window.decorView as? ViewGroup
         frame?.addView(webView)
@@ -819,7 +889,8 @@ class RoostNativePlugin : Plugin() {
         wv.url?.let { if (it.isNotBlank()) lastUrlByTab[id] = it }
         val o = JSObject()
         o.put("id", id)
-        o.put("url", wv.url ?: "")
+        val rawUrl = wv.url ?: ""
+        o.put("url", if (rawUrl == "about:blank") (lastUrlByTab[id] ?: "") else rawUrl)
         o.put("title", wv.title ?: wv.url ?: "")
         o.put("loading", loading ?: wv.progress in 1..99)
         o.put("canGoBack", wv.canGoBack())
@@ -861,10 +932,20 @@ class RoostNativePlugin : Plugin() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 if (!url.isNullOrBlank()) lastUrlByTab[id] = url
+                try {
+                    view?.evaluateJavascript(notifyShimScript, null)
+                } catch (e: Exception) {
+                    android.util.Log.w("RoostNative", "notify shim inject failed", e)
+                }
                 notifyTab(id, loading = true)
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                try {
+                    view?.evaluateJavascript(notifyShimScript, null)
+                } catch (e: Exception) {
+                    android.util.Log.w("RoostNative", "notify shim inject failed", e)
+                }
                 notifyTab(id, loading = false)
             }
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -879,6 +960,11 @@ class RoostNativePlugin : Plugin() {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
                     notifyTab(id, loading = false)
+                    val o = JSObject()
+                    o.put("id", id)
+                    o.put("url", request.url?.toString() ?: view?.url ?: "")
+                    o.put("description", error?.description?.toString() ?: "")
+                    notifySafe("mainFrameError", o)
                 }
             }
             override fun onReceivedSslError(
@@ -1012,7 +1098,21 @@ class RoostNativePlugin : Plugin() {
                                     ) { result ->
                                         when (result) {
                                             "\"handled\"" -> Unit
-                                            "\"quit\"" -> act.finishAffinity()
+                                            "\"quit\"" -> {
+                                                // Double vérification : ne jamais quitter
+                                                // l'app si la WebView visible affiche une
+                                                // vraie page (l'état JS peut être périmé).
+                                                val wv = visibleTabWebView()
+                                                val u = wv?.url ?: ""
+                                                if (
+                                                    wv != null &&
+                                                    (u.startsWith("http://") || u.startsWith("https://"))
+                                                ) {
+                                                    emitBackAtRoot(wv, u)
+                                                } else {
+                                                    act.finishAffinity()
+                                                }
+                                            }
                                             else -> backFallback(act)
                                         }
                                     }
@@ -1033,16 +1133,40 @@ class RoostNativePlugin : Plugin() {
         call.resolve(ret)
     }
 
+    // WebView de l'onglet réellement visible (dernier montré, sinon le
+    // premier attaché à la hiérarchie).
+    private fun visibleTabWebView(): WebView? {
+        lastShownTabId?.let { tabs[it]?.webView }?.let { return it }
+        return tabs.values.firstOrNull { it.webView.parent != null }?.webView
+    }
+
+    private fun emitBackAtRoot(wv: WebView, url: String) {
+        val id = tabs.entries.firstOrNull { it.value.webView === wv }?.value?.id
+            ?: lastShownTabId ?: ""
+        val o = JSObject()
+        o.put("id", id)
+        o.put("url", url)
+        notifySafe("backAtRoot", o)
+    }
+
     // Repli retour si le JS du shell est absent ou en erreur :
-    // historique natif de l'onglet visible, sinon fermeture.
+    // historique natif de l'onglet visible ; si la page est à la racine
+    // de son historique, on laisse le shell gérer (retour accueil) au
+    // lieu de quitter l'app. Fermeture uniquement depuis une page
+    // interne/vierge.
     private fun backFallback(act: android.app.Activity) {
         try {
-            val wv = lastShownTabId?.let { tabs[it]?.webView }
+            val wv = visibleTabWebView()
             if (wv != null && wv.canGoBack()) {
                 wv.goBack()
-            } else {
-                act.finishAffinity()
+                return
             }
+            val u = wv?.url ?: ""
+            if (wv != null && (u.startsWith("http://") || u.startsWith("https://"))) {
+                emitBackAtRoot(wv, u)
+                return
+            }
+            act.finishAffinity()
         } catch (e: Exception) {
             android.util.Log.w("RoostNative", "backFallback failed", e)
             try { act.finishAffinity() } catch (ignored: Exception) { }
@@ -1185,6 +1309,15 @@ class RoostNativePlugin : Plugin() {
         val ret = JSObject()
         val url = MainActivity.pendingOpenUrl
         MainActivity.pendingOpenUrl = null
+        if (url.isNullOrBlank()) ret.put("url", JSObject.NULL) else ret.put("url", url)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getPendingOpenPageUrl(call: PluginCall) {
+        val ret = JSObject()
+        val url = MainActivity.pendingOpenPageUrl
+        MainActivity.pendingOpenPageUrl = null
         if (url.isNullOrBlank()) ret.put("url", JSObject.NULL) else ret.put("url", url)
         call.resolve(ret)
     }
