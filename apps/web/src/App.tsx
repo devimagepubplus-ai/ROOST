@@ -1039,6 +1039,32 @@ export default function App() {
     [activeTab, openInTab, settings.searchEngine]
   );
 
+  // Domaines miroirs du site courant (ou du texte tapé dans le champ
+  // d'adresse) : pastilles proposées sous la barre pour basculer en un tap.
+  const mirrorChipHosts = useMemo(() => {
+    const src = addressEditing ? addressDraft : (activeTab?.url ?? '');
+    if (!src || isInternal(src)) return [] as string[];
+    let host = '';
+    try {
+      host = new URL(src.includes('://') ? src : `https://${src}`).hostname;
+    } catch {
+      return [] as string[];
+    }
+    const bare = host.toLowerCase().replace(/^www\./, '');
+    return mirrorHostsFor(bare).filter((h) => h !== bare);
+  }, [addressEditing, addressDraft, activeTab?.url]);
+
+  const switchMirrorHost = (host: string) => {
+    const base = addressEditing ? addressDraft : (activeTab?.url ?? '');
+    try {
+      const u = new URL(base.includes('://') ? base : `https://${base}`);
+      u.hostname = host;
+      void navigateActive(u.toString());
+    } catch {
+      /* ignore */
+    }
+  };
+
   const closeTab = useCallback(
     async (id: string) => {
       setTabs((prev) => {
@@ -1956,6 +1982,23 @@ export default function App() {
           }}
           onClose={() => setVpnOpen(false)}
         />
+      )}
+
+      {mirrorChipHosts.length > 0 && (
+        <div className="mirror-chips">
+          <span className="mirror-chips-label">Autres domaines :</span>
+          {mirrorChipHosts.map((h) => (
+            <button
+              key={h}
+              type="button"
+              className="mirror-chip"
+              data-tv-focus
+              onClick={() => switchMirrorHost(h)}
+            >
+              {h}
+            </button>
+          ))}
+        </div>
       )}
 
       <div className="content-area" ref={contentRef}>

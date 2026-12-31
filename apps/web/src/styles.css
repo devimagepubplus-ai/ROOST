@@ -2566,6 +2566,32 @@ body {
 }
 
 /* Alertes programme : bannière interne + formulaire */
+.mirror-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  color: #eef2fb;
+}
+
+.mirror-chips-label {
+  opacity: 0.7;
+}
+
+.mirror-chip {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .mirror-failed {
   position: fixed;
   left: 50%;

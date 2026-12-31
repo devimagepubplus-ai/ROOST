@@ -17,6 +17,21 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Signature STABLE : la même clé pour tous les builds (CI incluse).
+    // Sans elle, chaque build CI recevait une clé debug éphémère différente
+    // et Android refusait les mises à jour par-dessus l'ancienne version
+    // (conflit de signature) — l'app restait bloquée sur un APK ancien.
+    // Clé de test du dépôt public, distribution personnelle uniquement ;
+    // les variables d'environnement ROOST_* permettent de la remplacer.
+    signingConfigs {
+        stable {
+            storeFile file(System.getenv("ROOST_KEYSTORE_FILE") ?: "../roost.keystore")
+            storePassword System.getenv("ROOST_KEYSTORE_PASSWORD") ?: "54ea9f8352ab75df437c25e023b0ad4f20ef6be9ee7d6c6e"
+            keyAlias System.getenv("ROOST_KEY_ALIAS") ?: "roost"
+            keyPassword System.getenv("ROOST_KEY_PASSWORD") ?: "54ea9f8352ab75df437c25e023b0ad4f20ef6be9ee7d6c6e"
+            storeType "PKCS12"
+        }
+    }
     flavorDimensions "edition"
     productFlavors {
         mobile {
@@ -27,6 +42,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.stable
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

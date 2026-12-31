@@ -544,7 +544,14 @@ class RoostNativePlugin : Plugin() {
             "RN.permission='granted';" +
             "RN.requestPermission=function(cb){if(typeof cb==='function'){try{cb('granted');}catch(e){}}" +
             "return Promise.resolve('granted');};" +
-            "RN.maxActions=0;window.Notification=RN;}catch(e){}})();"
+            "RN.maxActions=0;window.Notification=RN;" +
+            // Les sites IPTV passent souvent par le Service Worker :
+            // on intercepte aussi showNotification() des registrations.
+            "try{if(window.ServiceWorkerRegistration&&ServiceWorkerRegistration.prototype&&!ServiceWorkerRegistration.prototype.__roostPatched){" +
+            "ServiceWorkerRegistration.prototype.__roostPatched=true;" +
+            "ServiceWorkerRegistration.prototype.showNotification=function(title,options){var o=options||{};" +
+            "try{bridge.post(title||'',o.body||'',o.icon||'',location.href);}catch(e){}return Promise.resolve();};}catch(e){}" +
+            "}catch(e){}})();"
 
     inner class NotifyBridge(private val tabId: String) {
         @android.webkit.JavascriptInterface
