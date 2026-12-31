@@ -96,8 +96,6 @@ class RoostNativePlugin : Plugin() {
 
     @Volatile private var blockAdsEnabled = false
 
-    // Pull-to-refresh : désactivé par le shell quand le lecteur vidéo est ouvert
-    @Volatile private var pullToRefreshEnabled = true
     private var backCallbackRegistered = false
     @Volatile private var lastShownTabId: String? = null
 
@@ -568,49 +566,12 @@ class RoostNativePlugin : Plugin() {
     private fun installChromeTapListener(wv: WebView, id: String) {
         try {
             var pinchBlocked = false
-            var pulling = false
-            var downHasVideo = false
-            var downAtTop = false
-            var downRawX = 0f
-            var downRawY = 0f
-            val density = wv.resources.displayMetrics.density
-            val slopPx = 40f * density
-            val triggerPx = 190f * density
-            fun resetPull(animateBack: Boolean) {
-                pulling = false
-                if (animateBack) {
-                    wv.animate().translationY(0f).setDuration(180).start()
-                } else {
-                    wv.translationY = 0f
-                }
-            }
             wv.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         pinchBlocked = false
-                        downHasVideo = false
-                        downAtTop = false
-                        downRawX = event.rawX
-                        downRawY = event.rawY
-                        resetPull(false)
-                        // Probe au toucher : 'T' = page vraiment en haut,
-                        // 'V' = vidéo en cours. Le pull-to-refresh n'est
-                        // possible qu'en haut, sans vidéo, et avec un
-                        // long glissement délibéré (seuils élevés).
-                        try {
-                            wv.evaluateJavascript(
-                                "(function(){var s=document.scrollingElement||document.documentElement;" +
-                                    "var t=s&&s.scrollTop<=2?'T':'-';" +
-                                    "var v=document.querySelector('video');" +
-                                    "var p=!!(v&&v.readyState>=2&&(!v.paused||v.currentTime>0))?'V':'-';" +
-                                    "return t+p;})()"
-                            ) { result ->
-                                downAtTop = result?.contains("T") == true
-                                downHasVideo = result?.contains("V") == true
-                            }
-                        } catch (e: Exception) {
-                            android.util.Log.w("RoostNative", "page probe failed", e)
-                        }
+                        // Pas de pull-to-refresh : le rechargement se fait
+                        // uniquement via le bouton dédié de la barre d'outils.
                         val now = System.currentTimeMillis()
                         val last = lastChromeTapByTab[id] ?: 0L
                         if (now - last > 800) {
@@ -622,49 +583,14 @@ class RoostNativePlugin : Plugin() {
                     }
                     MotionEvent.ACTION_POINTER_DOWN -> {
                         pinchBlocked = true
-                        resetPull(true)
                         true
                     }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (pinchBlocked) {
-                            true
-                        } else {
-                            val dy = event.rawY - downRawY
-                            val dx = event.rawX - downRawX
-                            if (!pulling) {
-                                val canScrollUp = wv.canScrollVertically(-1)
-                                if (!isNativeFullscreen && !canScrollUp &&
-                                    pullToRefreshEnabled && !downHasVideo && downAtTop &&
-                                    dy > slopPx && dy > kotlin.math.abs(dx) * 1.6f
-                                ) {
-                                    pulling = true
-                                }
-                            }
-                            if (pulling) {
-                                val dist = (dy - slopPx).coerceAtLeast(0f)
-                                wv.translationY = dist * 0.45f
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    }
+                    MotionEvent.ACTION_MOVE -> pinchBlocked
                     MotionEvent.ACTION_POINTER_UP -> pinchBlocked
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         val wasBlocked = pinchBlocked
                         pinchBlocked = false
-                        if (pulling) {
-                            val refresh = event.actionMasked == MotionEvent.ACTION_UP &&
-                                (event.rawY - downRawY) > triggerPx &&
-                                pullToRefreshEnabled && !downHasVideo && downAtTop
-                            resetPull(true)
-                            if (refresh) {
-                                wv.reload()
-                            }
-                            true
-                        } else {
-                            wasBlocked
-                        }
+                        wasBlocked
                     }
                     else -> pinchBlocked
                 }
@@ -1137,9 +1063,10 @@ class RoostNativePlugin : Plugin() {
 
     /* ---------------- Pull-to-refresh ---------------- */
 
+    // Conservé pour compatibilité avec les bundles web précédents :
+    // le pull-to-refresh natif est supprimé (rechargement via bouton).
     @PluginMethod
     fun setPullToRefreshEnabled(call: PluginCall) {
-        pullToRefreshEnabled = call.getBoolean("enabled", true) ?: true
         val ret = JSObject()
         ret.put("ok", true)
         call.resolve(ret)

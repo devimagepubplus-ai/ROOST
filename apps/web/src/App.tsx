@@ -75,7 +75,6 @@ import {
   isNativePlatform,
   notifyAlarmNow,
   setBackHandler,
-  setNativePullToRefreshEnabled,
   syncAlarmsToNative,
   type ElectronBridge,
   type ViewBounds
@@ -1099,12 +1098,6 @@ export default function App() {
       unsubBack?.();
     };
   }, []);
-
-  /* Pull-to-refresh natif : coupé dès que le lecteur vidéo est ouvert */
-  useEffect(() => {
-    const playerOpen = !!activeTab && isPlayerUrl(activeTab.url);
-    setNativePullToRefreshEnabled(!playerOpen);
-  }, [activeTab?.url]);
 
   /* Chaînes voisines pour le swipe vertical du lecteur */
   const adjacentStream = useCallback(
