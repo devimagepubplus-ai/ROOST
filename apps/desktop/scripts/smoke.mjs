@@ -29,7 +29,9 @@ const requireModern = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, '..');
 const DEBUG_PORT = 9222;
-const DEADLINE_MS = 150000;
+const DEADLINE_MS = process.env.ROOST_SMOKE_PACKAGED === '1' ? 240000 : 150000;
+let appLogTail = '';
+let childExitCode = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function fail(message) {
@@ -156,9 +158,16 @@ async function waitFor(label, deadline, fn) {
     } catch (e) {
       lastErr = e.message;
     }
+    if (childExitCode !== null) {
+      fail(
+        `processus app terminé (code ${childExitCode}) avant « ${label} » ⇢ ${appLogTail.trim().slice(-350)}`
+      );
+    }
     await sleep(500);
   }
-  fail(`délai dépassé : ${label}${lastErr ? ` (${lastErr})` : ''}`);
+  fail(
+    `délai dépassé : ${label}${lastErr ? ` (${lastErr})` : ''} ⇢ ${appLogTail.trim().slice(-350)}`
+  );
   return null;
 }
 
@@ -196,15 +205,19 @@ async function main() {
   console.log(`[smoke] lancement : ${bin} ${args.join(' ')}`);
 
   const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  let appLog = '';
+  appLogTail = '';
+  childExitCode = null;
   const onData = (d) => {
     const s = d.toString();
-    appLog += s;
+    appLogTail = (appLogTail + s).slice(-4000);
     process.stdout.write(`[app] ${s}`);
   };
   child.stdout.on('data', onData);
   child.stderr.on('data', onData);
   child.on('error', (e) => console.error(`[smoke] erreur spawn : ${e.message}`));
+  child.on('exit', (code) => {
+    childExitCode = code;
+  });
 
   try {
     const shellTarget = await waitFor('fenêtre principale', deadline, async () => {
