@@ -127,10 +127,20 @@ class RoostNativePlugin : Plugin() {
 
     private val adHostPatterns = listOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-        "googletagmanager.com", "amazon-adsystem.com", "adnxs.com",
-        "adsrvr.org", "pubmatic.com", "rubiconproject.com", "taboola.com",
-        "outbrain.com", "criteo.com", "scorecardresearch.com",
-        "analytics.google.com", "graph.facebook.com/tr"
+        "googletagmanager.com", "adservice.google.", "pagead2.googlesyndication.com",
+        "amazon-adsystem.com", "adnxs.com", "adsrvr.org", "pubmatic.com",
+        "rubiconproject.com", "taboola.com", "outbrain.com", "criteo.com",
+        "scorecardresearch.com", "analytics.google.com", "graph.facebook.com/tr",
+        "bat.bing.com", "ads.yahoo.com", "smartadserver.com", "adform.net",
+        "thetradedesk.net", "quantserve.com", "quantcast.com", "moatads.com",
+        "adsafeprotected.com", "ads.twitter.com", "ads.linkedin.com",
+        "snap.licdn.com", "hotjar.com", "segment.com", "mixpanel.com",
+        "amplitude.com", "fullstory.com", "clarity.ms", "mc.yandex.ru",
+        "adsystem", "adservice", "adsbygoogle", "popads.net", "popcash.net",
+        "exoclicks.com", "juicyads.com", "adsterra.com", "hilltopads.com",
+        "propellerads.com", "monetag.com", "infolinks.com", "media.net",
+        "buysellads.com", "zedo.com", "revcontent.com", "adskeeper.com",
+        "mgid.com", "adcash.com", "evadav.com", "richpush.com", "streamableads"
     )
 
     private var fullscreenView: View? = null

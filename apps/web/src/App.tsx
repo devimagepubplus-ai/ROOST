@@ -1134,12 +1134,6 @@ export default function App() {
     reloadActive
   ]);
 
-  const goBack = useCallback(() => {
-    if (!activeTab) return;
-    if (electronRef.current) void electronRef.current.goBack(activeTab.id).catch(() => undefined);
-    else if (nativeRef.current) void nativeRef.current.tabBack({ id: activeTab.id }).catch(() => undefined);
-  }, [activeTab]);
-
   const goForward = useCallback(() => {
     if (!activeTab) return;
     if (electronRef.current) void electronRef.current.goForward(activeTab.id).catch(() => undefined);
@@ -1189,8 +1183,8 @@ export default function App() {
     }
   }, [closeTab, goTabBack]);
 
-  const handleBack = (): boolean => {
-    if (panelRef.current) {
+  const handleBack = (fromMenu = false): boolean => {
+    if (!fromMenu && panelRef.current) {
       setPanel(null);
       setVpnOpen(false);
       return true;
@@ -1667,6 +1661,18 @@ export default function App() {
           onShowHistory={() => setPanel('history')}
           history={history}
           bookmarks={bookmarks}
+          onDeleteHistoryEntry={(id) =>
+            setHistory((h) => h.filter((e) => e.id !== id))
+          }
+          onRemoveTile={(t) => {
+            if (t.bookmarkId) {
+              setBookmarks((b) => b.filter((x) => x.id !== t.bookmarkId));
+              showToast('Raccourci supprimé');
+            } else {
+              setHistory((h) => h.filter((e) => hostOf(e.url) !== t.host));
+              showToast('Site retiré des récents');
+            }
+          }}
         />
       );
     }
@@ -1833,8 +1839,15 @@ export default function App() {
         <button
           className="icon-btn tool-desktop"
           data-tv-focus
-          onClick={goBack}
-          disabled={!activeTab?.canGoBack}
+          onClick={() => {
+            handleBack();
+          }}
+          disabled={
+            !activeTab ||
+            (isInternal(activeTab.url) &&
+              !activeTab.canGoBack &&
+              screenStackRef.current.length <= 1)
+          }
           aria-label="Retour"
         >
           <ChevronLeft size={21} />
@@ -2032,8 +2045,8 @@ export default function App() {
           streamCount={streams.filter((x) => x.pageUrl === activeTab?.url).length}
           downloadCount={activeDownloads}
           onBack={() => {
-            goBack();
             setPanel(null);
+            handleBack(true);
           }}
           onForward={() => {
             goForward();
@@ -2159,6 +2172,9 @@ export default function App() {
                   setPanel(null);
                 }}
                 onClearHistory={() => setHistory([])}
+                onDeleteEntry={(id) =>
+                  setHistory((h) => h.filter((e) => e.id !== id))
+                }
                 onClose={() => setPanel(null)}
               />
             )}
@@ -2278,7 +2294,17 @@ function HomePage(props: {
   onShowHistory: () => void;
   history: HistoryEntry[];
   bookmarks: BookmarkType[];
+  onDeleteHistoryEntry: (id: string) => void;
+  onRemoveTile: (t: { bookmarkId?: string; host: string }) => void;
 }) {
+  const pressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+  const clearTilePress = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+  };
   if (props.history.length === 0 && props.bookmarks.length === 0) {
     // Accueil vide : logo + nom en arrière-plan, discret. Dès qu'il y a
     // des favoris ou de l'historique, les listes prennent toute la place
@@ -2292,16 +2318,31 @@ function HomePage(props: {
   }
 
   const bookmarkUrls = new Set(props.bookmarks.map((b) => b.url));
-  const tiles: Array<{ key: string; url: string; favicon?: string; label: string }> = [
+  const tiles: Array<{
+    key: string;
+    url: string;
+    favicon?: string;
+    label: string;
+    bookmarkId?: string;
+    host: string;
+  }> = [
     ...props.bookmarks.map((b) => ({
       key: b.id,
       url: b.url,
       favicon: b.favicon,
-      label: hostOf(b.url)
+      label: hostOf(b.url),
+      bookmarkId: b.id,
+      host: hostOf(b.url)
     })),
     ...frequentSites(props.history, 10)
       .filter((f) => !bookmarkUrls.has(f.url))
-      .map((f) => ({ key: `freq-${f.host}`, url: f.url, favicon: f.favicon, label: f.host }))
+      .map((f) => ({
+        key: `freq-${f.host}`,
+        url: f.url,
+        favicon: f.favicon,
+        label: f.host,
+        host: f.host
+      }))
   ].slice(0, 10);
 
   let remaining = 6;
@@ -2325,9 +2366,42 @@ function HomePage(props: {
               <button
                 className="dash-tile"
                 data-tv-focus
-                onClick={() => props.onOpen(t.url)}
+                onClick={() => {
+                  if (longPressedRef.current) {
+                    longPressedRef.current = false;
+                    return;
+                  }
+                  props.onOpen(t.url);
+                }}
+                onPointerDown={() => {
+                  clearTilePress();
+                  longPressedRef.current = false;
+                  pressTimerRef.current = window.setTimeout(() => {
+                    longPressedRef.current = true;
+                    props.onRemoveTile({ bookmarkId: t.bookmarkId, host: t.host });
+                  }, 550);
+                }}
+                onPointerUp={clearTilePress}
+                onPointerLeave={clearTilePress}
+                onPointerCancel={clearTilePress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  props.onRemoveTile({ bookmarkId: t.bookmarkId, host: t.host });
+                }}
               >
                 <SiteAvatar url={t.url} favicon={t.favicon} size={44} round={false} />
+              </button>
+              <button
+                type="button"
+                className="dash-del"
+                aria-label={`Supprimer ${t.label}`}
+                data-tv-focus
+                onClick={(e) => {
+                  e.stopPropagation();
+                  props.onRemoveTile({ bookmarkId: t.bookmarkId, host: t.host });
+                }}
+              >
+                <X size={13} />
               </button>
               <span className="dash-label">{t.label}</span>
             </div>
@@ -2342,20 +2416,33 @@ function HomePage(props: {
             <div key={g.label}>
               <div className="recent-group-title">{g.label}</div>
               {g.entries.map((h) => (
-                <button
-                  key={h.id}
-                  className="list-row"
-                  data-tv-focus
-                  onClick={() => props.onOpen(h.url)}
-                >
-                  <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
-                  <span className="row-main">
-                    <span className="row-title">{h.title && h.title !== h.url ? h.title : hostOf(h.url)}</span>
-                    <br />
-                    <span className="row-sub">{hostOf(h.url)}</span>
-                  </span>
-                  <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
-                </button>
+                <div key={h.id} className="list-row">
+                  <button
+                    className="row-open"
+                    data-tv-focus
+                    onClick={() => props.onOpen(h.url)}
+                  >
+                    <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
+                    <span className="row-main">
+                      <span className="row-title">{h.title && h.title !== h.url ? h.title : hostOf(h.url)}</span>
+                      <br />
+                      <span className="row-sub">{hostOf(h.url)}</span>
+                    </span>
+                    <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
+                  </button>
+                  <button
+                    className="icon-btn row-del"
+                    style={{ width: 36, height: 36 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onDeleteHistoryEntry(h.id);
+                    }}
+                    aria-label="Supprimer cette entrée"
+                    data-tv-focus
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               ))}
             </div>
           ))}
@@ -3005,6 +3092,7 @@ function HistoryPanel(props: {
   history: HistoryEntry[];
   onOpen: (url: string) => void;
   onClearHistory: () => void;
+  onDeleteEntry: (id: string) => void;
   onClose: () => void;
 }) {
   const groups = groupHistory(props.history);
@@ -3021,20 +3109,33 @@ function HistoryPanel(props: {
                 <div key={g.label}>
                   <div className="recent-group-title">{g.label}</div>
                   {g.entries.map((h) => (
-                    <button
-                      key={h.id}
-                      className="list-row"
-                      data-tv-focus
-                      onClick={() => props.onOpen(h.url)}
-                    >
-                      <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
-                      <span className="row-main">
-                        <span className="row-title">{h.title && h.title !== h.url ? h.title : hostOf(h.url)}</span>
-                        <br />
-                        <span className="row-sub">{hostOf(h.url)}</span>
-                      </span>
-                      <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
-                    </button>
+                    <div key={h.id} className="list-row">
+                      <button
+                        className="row-open"
+                        data-tv-focus
+                        onClick={() => props.onOpen(h.url)}
+                      >
+                        <SiteAvatar url={h.url} favicon={h.favicon} size={52} round={false} />
+                        <span className="row-main">
+                          <span className="row-title">{h.title && h.title !== h.url ? h.title : hostOf(h.url)}</span>
+                          <br />
+                          <span className="row-sub">{hostOf(h.url)}</span>
+                        </span>
+                        <span className="row-sub time">{formatHistoryTime(h.visitedAt)}</span>
+                      </button>
+                      <button
+                        className="icon-btn row-del"
+                        style={{ width: 36, height: 36 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onDeleteEntry(h.id);
+                        }}
+                        aria-label="Supprimer cette entrée"
+                        data-tv-focus
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   ))}
                 </div>
               ))}

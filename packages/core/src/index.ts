@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: BrowserSettings = {
   userAgent: '',
   tvMode: false,
   autoReconnect: true,
-  blockAds: false,
+  blockAds: true,
   alarmsEnabled: true,
   searchEngine: 'duckduckgo',
   maxTabs: 16,

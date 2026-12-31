@@ -532,6 +532,60 @@ textarea {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.list-row .row-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.list-row .row-del {
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+
+.list-row .row-del:hover {
+  opacity: 1;
+  color: #ff7a7a;
+}
+
+.dash-del {
+  position: absolute;
+  top: -7px;
+  right: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(28, 32, 44, 0.95);
+  color: #e8ecf6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 3;
+}
+
+.dash-item:hover .dash-del {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .dash-del {
+    opacity: 0.8;
+  }
+}
+
 .list-row .row-main {
   flex: 1;
   min-width: 0;

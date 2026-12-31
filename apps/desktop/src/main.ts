@@ -7,7 +7,8 @@ import {
   powerSaveBlocker,
   session,
   shell,
-  type Session
+  type Session,
+  type WebContents
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { execFile } from 'node:child_process';
@@ -40,6 +41,8 @@ const AD_HOST_PATTERNS = [
   'googlesyndication.com',
   'googleadservices.com',
   'googletagmanager.com',
+  'adservice.google.',
+  'pagead2.googlesyndication.com',
   'amazon-adsystem.com',
   'adnxs.com',
   'adsrvr.org',
@@ -50,7 +53,48 @@ const AD_HOST_PATTERNS = [
   'criteo.com',
   'scorecardresearch.com',
   'analytics.google.com',
-  'graph.facebook.com/tr'
+  'graph.facebook.com/tr',
+  'bat.bing.com',
+  'ads.yahoo.com',
+  'smartadserver.com',
+  'adform.net',
+  'thetradedesk.net',
+  'quantserve.com',
+  'quantcast.com',
+  'moatads.com',
+  'adsafeprotected.com',
+  'ads.twitter.com',
+  'ads.linkedin.com',
+  'snap.licdn.com',
+  'hotjar.com',
+  'segment.com',
+  'mixpanel.com',
+  'amplitude.com',
+  'fullstory.com',
+  'clarity.ms',
+  'mc.yandex.ru',
+  'adsystem',
+  'adservice',
+  'adsbygoogle',
+  'popads.net',
+  'popcash.net',
+  'exoclicks.com',
+  'juicyads.com',
+  'adsterra.com',
+  'hilltopads.com',
+  'propellerads.com',
+  'monetag.com',
+  'infolinks.com',
+  'media.net',
+  'buysellads.com',
+  'zedo.com',
+  'revcontent.com',
+  'adskeeper.com',
+  'mgid.com',
+  'adcash.com',
+  'evadav.com',
+  'richpush.com',
+  'streamableads'
 ];
 
 let mainWindow: BrowserWindow | null = null;
@@ -805,6 +849,84 @@ function applyKeepAwake(): void {
 }
 
 
+type NavHistoryLike = {
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  goBack(): void;
+  goForward(): void;
+};
+
+function navHistory(wc: WebContents): NavHistoryLike | null {
+  try {
+    const nh = (wc as unknown as { navigationHistory?: NavHistoryLike }).navigationHistory;
+    return nh ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function navCanGoBack(wc: WebContents): boolean {
+  try {
+    const nh = navHistory(wc);
+    if (nh) return nh.canGoBack();
+  } catch {
+    /* ignore */
+  }
+  try {
+    return wc.canGoBack();
+  } catch {
+    return false;
+  }
+}
+
+function navCanGoForward(wc: WebContents): boolean {
+  try {
+    const nh = navHistory(wc);
+    if (nh) return nh.canGoForward();
+  } catch {
+    /* ignore */
+  }
+  try {
+    return wc.canGoForward();
+  } catch {
+    return false;
+  }
+}
+
+function navGoBack(wc: WebContents): void {
+  try {
+    const nh = navHistory(wc);
+    if (nh && nh.canGoBack()) {
+      nh.goBack();
+      return;
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    wc.goBack();
+  } catch {
+    /* ignore */
+  }
+}
+
+function navGoForward(wc: WebContents): void {
+  try {
+    const nh = navHistory(wc);
+    if (nh && nh.canGoForward()) {
+      nh.goForward();
+      return;
+    }
+  } catch {
+    /* ignore */
+  }
+  try {
+    wc.goForward();
+  } catch {
+    /* ignore */
+  }
+}
+
 function tabInfo(id: string): RoostTab | null {
   const view = views.get(id);
   if (!view) return null;
@@ -825,8 +947,8 @@ function tabInfo(id: string): RoostTab | null {
     favicon: favicons.get(id),
     loading: wc.isLoading(),
     progress: wc.isLoading() ? 0 : 100,
-    canGoBack: wc.canGoBack(),
-    canGoForward: wc.canGoForward(),
+    canGoBack: navCanGoBack(wc),
+    canGoForward: navCanGoForward(wc),
     private: viewPrivate.get(id) ?? false
   };
 }
@@ -1229,10 +1351,12 @@ function registerIpc(): void {
     }
   });
   ipcMain.handle('roost:go-back', (_e, id: string) => {
-    views.get(id)?.webContents.goBack();
+    const wc = views.get(id)?.webContents;
+    if (wc) navGoBack(wc);
   });
   ipcMain.handle('roost:go-forward', (_e, id: string) => {
-    views.get(id)?.webContents.goForward();
+    const wc = views.get(id)?.webContents;
+    if (wc) navGoForward(wc);
   });
   ipcMain.handle('roost:reload', (_e, id: string) => {
     const wc = views.get(id)?.webContents;
