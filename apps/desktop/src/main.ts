@@ -30,6 +30,13 @@ import {
   type TunnelStatus
 } from '@roost/core';
 
+// Filet de sécurité : une exception non rattrapée dans le processus
+// principal ne doit jamais afficher la boîte de dialogue Electron ni
+// tuer l'app — on la journalise et l'application continue.
+process.on('uncaughtException', (err) => {
+  console.error('[roost] exception non rattrapée (main) :', err);
+});
+
 interface ViewBounds {
   x: number;
   y: number;
@@ -650,7 +657,12 @@ function configureOneSession(ses: Session): void {
         lower['content-security-policy-report-only']
       ]) {
         if (!real) continue;
-        const cleaned = headers[real]
+        const values = headers[real];
+        // L'en-tête a pu être supprimé juste avant (stripCsp ci-dessus) :
+        // ne jamais lire .map sur undefined (exception du processus
+        // principal -> boîte de dialogue d'erreur Electron).
+        if (!Array.isArray(values)) continue;
+        const cleaned = values
           .map((value) =>
             value
               .split(';')
