@@ -17,6 +17,15 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    flavorDimensions "edition"
+    productFlavors {
+        mobile {
+            dimension "edition"
+        }
+        tv {
+            dimension "edition"
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

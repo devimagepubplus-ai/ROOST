@@ -99,7 +99,7 @@ jobs:
         working-directory: apps/mobile/android
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee /tmp/gradle.log
+          ./gradlew assembleMobileDebug assembleTvDebug --stacktrace 2>&1 | tee /tmp/gradle.log
 
       - name: Extraire les erreurs de compilation
         if: failure()
@@ -112,15 +112,23 @@ jobs:
 
       - name: Préparer le fichier APK
         run: |
-          APK_NAME="ROOST-Android-1.0.${{ github.run_number }}.apk"
-          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
-          ls -lh "$APK_NAME"
+          APK_MOBILE="ROOST-Android-1.0.${{ github.run_number }}.apk"
+          APK_TV="ROOST-AndroidTV-1.0.${{ github.run_number }}.apk"
+          cp apps/mobile/android/app/build/outputs/apk/mobile/debug/app-mobile-debug.apk "$APK_MOBILE"
+          cp apps/mobile/android/app/build/outputs/apk/tv/debug/app-tv-debug.apk "$APK_TV"
+          ls -lh "$APK_MOBILE" "$APK_TV"
 
-      - name: Publier l’artefact
+      - name: Publier l’artefact mobile
         uses: actions/upload-artifact@v4
         with:
           name: ROOST-Android-1.0.${{ github.run_number }}
           path: ROOST-Android-1.0.${{ github.run_number }}.apk
+
+      - name: Publier l’artefact TV
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROOST-AndroidTV-1.0.${{ github.run_number }}
+          path: ROOST-AndroidTV-1.0.${{ github.run_number }}.apk
 
       - name: Déterminer le tag de release
         id: release-tag
@@ -148,6 +156,7 @@ jobs:
           prerelease: true
           files: |
             ROOST-Android-1.0.${{ github.run_number }}.apk
+            ROOST-AndroidTV-1.0.${{ github.run_number }}.apk
             roost-web.zip
 
   smoke-test:

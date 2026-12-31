@@ -44,7 +44,8 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
   <div class="cards" id="telecharger">
     <article class="card" id="card-android">
       <h2>📱 Android &amp; Android TV</h2>
-      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-42/ROOST-Android-1.0.42.apk">Télécharger l’APK<small>ROOST-Android-1.0.42.apk</small></a>
+      <a class="dl primary" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-43/ROOST-Android-1.0.43.apk">Télécharger l’APK<small>ROOST-Android-1.0.43.apk</small></a>
+      <a class="dl" href="https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-43/ROOST-AndroidTV-1.0.43.apk">Android TV<small>ROOST-AndroidTV-1.0.43.apk</small></a>
     </article>
 
     <article class="card" id="card-windows">
@@ -63,7 +64,7 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
 <script>
 (function () {
   var LINKS = {
-    android: "https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-42/ROOST-Android-1.0.42.apk",
+    android: "https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-43/ROOST-Android-1.0.43.apk",
     windows: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-29/ROOST-Setup-1.0.29.exe",
     linux: "https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-29/ROOST-1.0.29-x86_64.AppImage",
   };
@@ -93,19 +94,24 @@ body{background:radial-gradient(1000px 600px at 50% -10%,#0d2450 0%,var(--bg) 55
 <script>
 (function () {
   function setAsset(cardId, index, ext, rel) {
-    if (!rel || !rel.assets) return;
+    return setAssetMatch(cardId, index, function (n) { return n.toLowerCase().endsWith(ext); }, rel);
+  }
+  function setAssetMatch(cardId, index, match, rel) {
+    if (!rel || !rel.assets) return null;
     var found = null;
     for (var i = 0; i < rel.assets.length; i++) {
-      if (rel.assets[i].name.toLowerCase().endsWith(ext)) { found = rel.assets[i]; break; }
+      if (match(rel.assets[i].name)) { found = rel.assets[i]; break; }
     }
-    if (!found) return;
+    if (!found) return null;
     var card = document.getElementById(cardId);
-    if (!card) return;
+    if (!card) return null;
     var links = card.querySelectorAll('.dl');
     if (links[index]) links[index].href = found.browser_download_url;
+    return found.browser_download_url;
   }
   function apply(andr, desk) {
-    var apkUrl = setAsset('card-android', 0, '.apk', andr);
+    var apkUrl = setAssetMatch('card-android', 0, function (n) { return n.endsWith('.apk') && n.indexOf('AndroidTV') === -1; }, andr);
+    setAssetMatch('card-android', 1, function (n) { return n.indexOf('AndroidTV') !== -1; }, andr);
     var exeUrl = setAsset('card-windows', 0, '.exe', desk);
     var appUrl = setAsset('card-linux', 0, '.appimage', desk);
     setAsset('card-linux', 1, '.deb', desk);
