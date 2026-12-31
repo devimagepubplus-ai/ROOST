@@ -364,6 +364,10 @@ export default function App() {
   const panelRef = useRef<Panel>(null);
   const activeTabIdRef = useRef<string>('');
   const handleBackRef = useRef<() => boolean>(() => false);
+  // Pile des écrans visités (onglet + URL) pour le bouton retour :
+  // retour = écran précédent, jamais de sortie brutale hors accueil.
+  const screenStackRef = useRef<Array<{ tabId: string; url: string }>>([]);
+  const suppressPushRef = useRef(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>({
@@ -425,6 +429,22 @@ export default function App() {
   useEffect(() => {
     panelRef.current = panel;
   }, [panel]);
+
+  // Enregistrement des écrans visités (le lecteur n'est jamais un écran)
+  useEffect(() => {
+    if (!activeTabId || !activeTab?.url) return;
+    if (suppressPushRef.current) {
+      suppressPushRef.current = false;
+      return;
+    }
+    if (isPlayerUrl(activeTab.url)) return;
+    const stack = screenStackRef.current;
+    const top = stack[stack.length - 1];
+    if (!top || top.tabId !== activeTabId || top.url !== activeTab.url) {
+      stack.push({ tabId: activeTabId, url: activeTab.url });
+      if (stack.length > 40) stack.splice(0, stack.length - 40);
+    }
+  }, [activeTabId, activeTab?.url]);
   useEffect(() => {
     activeTabIdRef.current = activeTabId;
   }, [activeTabId]);
@@ -445,9 +465,7 @@ export default function App() {
   const chromeEligible =
     !!activeTab &&
     !isInternal(activeTab.url) &&
-    (nativeFullscreen ||
-      isPlayerUrl(activeTab.url) ||
-      streams.some((s) => s.pageUrl === activeTab.url));
+    (nativeFullscreen || isPlayerUrl(activeTab.url));
 
   const chromeForcedByUi = !!panel || vpnOpen || addressEditing;
   useEffect(() => {
@@ -810,6 +828,19 @@ export default function App() {
         return;
       }
       if (isInternal(activeTab.url)) {
+        if (activeTab.url === HOME_URL) {
+          // Depuis l'accueil : naviguer dans le MÊME onglet (pas de nouvel onglet)
+          setTabs((prev) =>
+            prev.map((t) => (t.id === activeTab.id ? { ...t, url, loading: true } : t))
+          );
+          setIframeNonces((prev) => ({ ...prev, [activeTab.id]: (prev[activeTab.id] ?? 0) + 1 }));
+          if (electronRef.current) {
+            await electronRef.current.navigate(activeTab.id, url).catch(() => undefined);
+          } else if (nativeRef.current) {
+            await nativeRef.current.navigateTab({ id: activeTab.id, url }).catch(() => undefined);
+          }
+          return;
+        }
         await openInTab(url, true, activeTab.private === true);
         return;
       }
@@ -917,6 +948,12 @@ export default function App() {
   }, []);
 
   const exitPlayer = useCallback(() => {
+    suppressPushRef.current = true;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+    nativeFullscreenRef.current = false;
+    setNativeFullscreen(false);
     const tab = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
     if (!tab) return;
     if (tab.canGoBack) {
@@ -937,11 +974,70 @@ export default function App() {
       exitPlayer();
       return true;
     }
-    if (tab?.canGoBack) {
+    // 1) Historique propre de la page (navigation dans le site)
+    if (tab && !isInternal(tab.url) && tab.canGoBack) {
+      suppressPushRef.current = true;
       goTabBack(tab.id);
       return true;
     }
-    return false;
+    // 2) Écran précédent visité (autre onglet ou accueil dans le même onglet)
+    const stack = screenStackRef.current;
+    const current = tab ? { tabId: tab.id, url: tab.url } : null;
+    while (stack.length > 0) {
+      const topEntry = stack[stack.length - 1];
+      if (current && topEntry.tabId === current.tabId && topEntry.url === current.url) {
+        stack.pop();
+        continue;
+      }
+      if (isPlayerUrl(topEntry.url)) {
+        stack.pop();
+        continue;
+      }
+      const targetTab = tabsRef.current.find((t) => t.id === topEntry.tabId);
+      if (!targetTab) {
+        stack.pop();
+        continue;
+      }
+      stack.pop();
+      suppressPushRef.current = true;
+      if (tab && targetTab.id === tab.id) {
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === targetTab.id ? { ...t, url: topEntry.url, loading: false } : t
+          )
+        );
+        if (!isInternal(topEntry.url)) {
+          if (electronRef.current) {
+            void electronRef.current
+              .navigate(targetTab.id, topEntry.url)
+              .catch(() => undefined);
+          } else if (nativeRef.current) {
+            void nativeRef.current
+              .navigateTab({ id: targetTab.id, url: topEntry.url })
+              .catch(() => undefined);
+          }
+          setIframeNonces((prev) => ({
+            ...prev,
+            [targetTab.id]: (prev[targetTab.id] ?? 0) + 1
+          }));
+        }
+      } else {
+        setActiveTabId(targetTab.id);
+      }
+      return true;
+    }
+    // 3) Accueil sans écran précédent : quitter l'application
+    if (!tab || isInternal(tab.url)) {
+      return false;
+    }
+    // 4) Page seule sans historique : retour à l'accueil dans le même onglet
+    suppressPushRef.current = true;
+    stack.length = 0;
+    stack.push({ tabId: tab.id, url: HOME_URL });
+    setTabs((prev) =>
+      prev.map((t) => (t.id === tab.id ? { ...t, url: HOME_URL, loading: false } : t))
+    );
+    return true;
   };
   handleBackRef.current = handleBack;
 

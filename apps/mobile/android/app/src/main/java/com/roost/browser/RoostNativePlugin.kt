@@ -110,6 +110,7 @@ class RoostNativePlugin : Plugin() {
 
     private var fullscreenView: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    @Volatile private var fullscreenTabId: String? = null
 
     private val wgTunnel = object : Tunnel {
         override fun getName(): String = "roost"
@@ -166,7 +167,8 @@ class RoostNativePlugin : Plugin() {
         isNativeFullscreen = true
     }
 
-    private fun hideFullscreen() {
+    private fun hideFullscreen(notifyId: String? = null) {
+        val wasFullscreen = fullscreenView != null || isNativeFullscreen
         try {
             fullscreenView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         } catch (e: Exception) {
@@ -177,7 +179,27 @@ class RoostNativePlugin : Plugin() {
         } catch (e: Exception) {
         }
         fullscreenCallback = null
+        fullscreenTabId = null
         isNativeFullscreen = false
+        restoreSystemBars()
+        if (wasFullscreen && notifyId != null) {
+            val o = JSObject(); o.put("id", notifyId)
+            notifySafe("fullscreenExit", o)
+        }
+    }
+
+    private fun hideFullscreenIfOwner(id: String) {
+        if (fullscreenTabId == id) hideFullscreen(id)
+    }
+
+    private fun restoreSystemBars() {
+        try {
+            val decor = activity?.window?.decorView ?: return
+            @Suppress("DEPRECATION")
+            decor.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "restoreSystemBars failed", e)
+        }
     }
 
     override fun load() {
@@ -513,6 +535,7 @@ class RoostNativePlugin : Plugin() {
 
             override fun onShowCustomView(customView: View?, callback: WebChromeClient.CustomViewCallback?) {
                 super.onShowCustomView(customView, callback)
+                fullscreenTabId = id
                 if (customView != null) showFullscreen(customView, callback)
                 val o = JSObject(); o.put("id", id)
                 notifySafe("fullscreenEnter", o)
@@ -520,9 +543,7 @@ class RoostNativePlugin : Plugin() {
 
             override fun onHideCustomView() {
                 super.onHideCustomView()
-                hideFullscreen()
-                val o = JSObject(); o.put("id", id)
-                notifySafe("fullscreenExit", o)
+                hideFullscreen(id)
             }
 
             override fun onReceivedIcon(view: WebView?, icon: android.graphics.Bitmap?) {
@@ -548,11 +569,12 @@ class RoostNativePlugin : Plugin() {
             var pinchBlocked = false
             var pulling = false
             var downHasVideo = false
+            var downAtTop = false
             var downRawX = 0f
             var downRawY = 0f
             val density = wv.resources.displayMetrics.density
-            val slopPx = 24f * density
-            val triggerPx = 110f * density
+            val slopPx = 40f * density
+            val triggerPx = 190f * density
             fun resetPull(animateBack: Boolean) {
                 pulling = false
                 if (animateBack) {
@@ -566,20 +588,27 @@ class RoostNativePlugin : Plugin() {
                     MotionEvent.ACTION_DOWN -> {
                         pinchBlocked = false
                         downHasVideo = false
+                        downAtTop = false
                         downRawX = event.rawX
                         downRawY = event.rawY
                         resetPull(false)
-                        // Vidéo en cours sur la page : le swipe vertical ne doit
-                        // pas recharger la page (pull-to-refresh supprimé).
+                        // Probe au toucher : 'T' = page vraiment en haut,
+                        // 'V' = vidéo en cours. Le pull-to-refresh n'est
+                        // possible qu'en haut, sans vidéo, et avec un
+                        // long glissement délibéré (seuils élevés).
                         try {
                             wv.evaluateJavascript(
-                                "(function(){var v=document.querySelector('video');" +
-                                    "return !!(v&&v.readyState>=2&&(!v.paused||v.currentTime>0));})()"
+                                "(function(){var s=document.scrollingElement||document.documentElement;" +
+                                    "var t=s&&s.scrollTop<=2?'T':'-';" +
+                                    "var v=document.querySelector('video');" +
+                                    "var p=!!(v&&v.readyState>=2&&(!v.paused||v.currentTime>0))?'V':'-';" +
+                                    "return t+p;})()"
                             ) { result ->
-                                downHasVideo = result == "true"
+                                downAtTop = result?.contains("T") == true
+                                downHasVideo = result?.contains("V") == true
                             }
                         } catch (e: Exception) {
-                            android.util.Log.w("RoostNative", "video probe failed", e)
+                            android.util.Log.w("RoostNative", "page probe failed", e)
                         }
                         val now = System.currentTimeMillis()
                         val last = lastChromeTapByTab[id] ?: 0L
@@ -604,8 +633,8 @@ class RoostNativePlugin : Plugin() {
                             if (!pulling) {
                                 val canScrollUp = wv.canScrollVertically(-1)
                                 if (!isNativeFullscreen && !canScrollUp &&
-                                    pullToRefreshEnabled && !downHasVideo &&
-                                    dy > slopPx && dy > kotlin.math.abs(dx) * 1.4f
+                                    pullToRefreshEnabled && !downHasVideo && downAtTop &&
+                                    dy > slopPx && dy > kotlin.math.abs(dx) * 1.6f
                                 ) {
                                     pulling = true
                                 }
@@ -626,7 +655,7 @@ class RoostNativePlugin : Plugin() {
                         if (pulling) {
                             val refresh = event.actionMasked == MotionEvent.ACTION_UP &&
                                 (event.rawY - downRawY) > triggerPx &&
-                                pullToRefreshEnabled && !downHasVideo
+                                pullToRefreshEnabled && !downHasVideo && downAtTop
                             resetPull(true)
                             if (refresh) {
                                 wv.reload()
@@ -644,6 +673,31 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
+    private fun buildTabView(id: String, url: String, isPrivate: Boolean): TabView {
+        val webView = WebView(activity)
+        applyBaseSettings(webView.settings)
+        hardenWebView(webView)
+        if (isPrivate) {
+            webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        try {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        } catch (e: Exception) {
+        }
+        webView.webViewClient = tabClient(id)
+        webView.webChromeClient = tabChromeClient(id)
+        installChromeTapListener(webView, id)
+        webView.setDownloadListener(downloadListener(id))
+        webView.visibility = View.GONE
+        val frame = activity.window.decorView as? ViewGroup
+        frame?.addView(webView)
+        val tabView = TabView(id, webView, isPrivate = isPrivate)
+        tabs[id] = tabView
+        applyProxyToWebView(webView)
+        webView.loadUrl(url)
+        return tabView
+    }
+
     @PluginMethod
     fun createTab(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
@@ -656,27 +710,8 @@ class RoostNativePlugin : Plugin() {
 
         activity.runOnUiThread {
             try {
-            val webView = WebView(activity)
-            applyBaseSettings(webView.settings)
-            hardenWebView(webView)
-            if (isPrivate) {
-                webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
-            }
-            try {
-                CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-            } catch (e: Exception) {
-            }
-            webView.webViewClient = tabClient(id)
-            webView.webChromeClient = tabChromeClient(id)
-            installChromeTapListener(webView, id)
-            webView.setDownloadListener(downloadListener(id))
-            setBounds(webView, x, y, w, h)
-            webView.visibility = View.GONE
-            val frame = activity.window.decorView as? ViewGroup
-            frame?.addView(webView)
-            tabs[id] = TabView(id, webView, isPrivate = isPrivate)
-            applyProxyToWebView(webView)
-            webView.loadUrl(url)
+            val tabView = buildTabView(id, url, isPrivate)
+            setBounds(tabView.webView, x, y, w, h)
             val ret = JSObject(); ret.put("ok", true)
             call.resolve(ret)
             } catch (e: Exception) {
@@ -698,6 +733,12 @@ class RoostNativePlugin : Plugin() {
         val h = (call.getDouble("height") ?: 0.0).toFloat()
         activity.runOnUiThread {
             try {
+            if (fullscreenTabId != null && fullscreenTabId != id) {
+                hideFullscreen(id)
+            }
+            if (!tabs.containsKey(id)) {
+                buildTabView(id, lastUrlByTab[id] ?: "about:blank", false)
+            }
             for ((tabId, tab) in tabs) {
                 if (tabId == id) {
                     tab.webView.visibility = View.VISIBLE
@@ -726,6 +767,7 @@ class RoostNativePlugin : Plugin() {
     @PluginMethod
     fun hideTabs(call: PluginCall) {
         activity.runOnUiThread {
+            fullscreenTabId?.let { hideFullscreen(it) }
             for (tab in tabs.values) {
                 pauseTabMedia(tab.webView)
                 tab.webView.visibility = View.GONE
@@ -739,7 +781,7 @@ class RoostNativePlugin : Plugin() {
     fun closeTab(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
         activity.runOnUiThread {
-            hideFullscreen()
+            hideFullscreen(id)
             val tab = tabs.remove(id)
             tab?.let {
                 if (it.isPrivate) {
@@ -764,7 +806,13 @@ class RoostNativePlugin : Plugin() {
         val url = call.getString("url", "") ?: ""
         activity.runOnUiThread {
             try {
-                tabs[id]?.webView?.loadUrl(url)
+                hideFullscreenIfOwner(id)
+                val existing = tabs[id]
+                if (existing == null) {
+                    buildTabView(id, url, false)
+                } else {
+                    existing.webView.loadUrl(url)
+                }
             } catch (e: Exception) {
                 android.util.Log.e("RoostNative", "navigateTab failed", e)
             }
@@ -776,7 +824,10 @@ class RoostNativePlugin : Plugin() {
     @PluginMethod
     fun tabBack(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id manquant"); return }
-        activity.runOnUiThread { tabs[id]?.webView?.goBack() }
+        activity.runOnUiThread {
+            hideFullscreenIfOwner(id)
+            tabs[id]?.webView?.goBack()
+        }
         val ret = JSObject(); ret.put("ok", true)
         call.resolve(ret)
     }
