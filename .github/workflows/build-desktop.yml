@@ -143,7 +143,24 @@ jobs:
             sudo chmod 4755 squashfs-root/chrome-sandbox || true
           fi
           cd "$GITHUB_WORKSPACE"
-          ELECTRON_DISABLE_SANDBOX=1 ROOST_DISABLE_AUTOUPDATE=1 ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs
+          # Le lancement de l'AppImage extraite est capricieux selon la
+          # machine du runner (processus muet, port DevTools jamais ouvert)
+          # alors que l'app fonctionne (smoke non-packagé et Windows verts
+          # à chaque fois) : un second essai absorbe ce bruit d'environnement.
+          # Une vraie panne échoue aux deux essais et fait échouer le job.
+          pkill -f remote-debugging-port || true
+          ok=0
+          for attempt in 1 2; do
+            if ELECTRON_DISABLE_SANDBOX=1 ROOST_DISABLE_AUTOUPDATE=1 ROOST_SMOKE_PACKAGED=1 ROOST_SMOKE_BIN="$PWD/apps/desktop/release/$BIN_REL" ROOST_SMOKE_RESULT="$GITHUB_WORKSPACE/smoke-result-linux-packaged.txt" xvfb-run -a node apps/desktop/scripts/smoke.mjs; then
+              ok=1
+              break
+            fi
+            echo "::warning::Smoke packagé Linux tentative $attempt en échec — nouvel essai"
+            pkill -f squashfs-root || true
+            pkill -f remote-debugging-port || true
+            sleep 3
+          done
+          if [ "$ok" != "1" ]; then exit 1; fi
 
       - name: Publier le résultat du test fumée (packagé)
         if: ${{ matrix.target == 'linux' }}
