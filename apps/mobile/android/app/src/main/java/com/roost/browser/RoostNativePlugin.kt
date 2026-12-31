@@ -99,6 +99,7 @@ class RoostNativePlugin : Plugin() {
     // Pull-to-refresh : désactivé par le shell quand le lecteur vidéo est ouvert
     @Volatile private var pullToRefreshEnabled = true
     private var backCallbackRegistered = false
+    @Volatile private var lastShownTabId: String? = null
 
     private val adHostPatterns = listOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
@@ -535,8 +536,8 @@ class RoostNativePlugin : Plugin() {
 
             override fun onShowCustomView(customView: View?, callback: WebChromeClient.CustomViewCallback?) {
                 super.onShowCustomView(customView, callback)
-                fullscreenTabId = id
                 if (customView != null) showFullscreen(customView, callback)
+                fullscreenTabId = id
                 val o = JSObject(); o.put("id", id)
                 notifySafe("fullscreenEnter", o)
             }
@@ -733,6 +734,16 @@ class RoostNativePlugin : Plugin() {
         val h = (call.getDouble("height") ?: 0.0).toFloat()
         activity.runOnUiThread {
             try {
+            lastShownTabId = id
+            // Plein écran vidéo actif sur CET onglet : ne surtout pas
+            // remettre la vue de page devant la vue plein écran
+            // (sinon écran noir, le contenu continue derrière).
+            if (fullscreenView != null && fullscreenTabId == id) {
+                tabs[id]?.let { setBounds(it.webView, x, y, w, h) }
+                val ret2 = JSObject(); ret2.put("ok", true)
+                call.resolve(ret2)
+                return@runOnUiThread
+            }
             if (fullscreenTabId != null && fullscreenTabId != id) {
                 hideFullscreen(id)
             }
@@ -887,6 +898,7 @@ class RoostNativePlugin : Plugin() {
         o.put("loading", loading ?: wv.progress in 1..99)
         o.put("canGoBack", wv.canGoBack())
         o.put("canGoForward", wv.canGoForward())
+        o.put("progress", wv.progress)
         o.put("private", tab.isPrivate)
         tab.faviconDataUrl?.let { o.put("favicon", it) }
         notifyListeners("tabUpdated", o)
@@ -1066,19 +1078,21 @@ class RoostNativePlugin : Plugin() {
                                 try {
                                     val webView = bridge.webView
                                     if (webView == null) {
-                                        act.finish()
+                                        backFallback(act)
                                         return@runOnUiThread
                                     }
                                     webView.evaluateJavascript(
-                                        "window.__roostOnBack ? (window.__roostOnBack(), 'handled') : 'unhandled'"
+                                        "window.__roostOnBack ? window.__roostOnBack() : 'missing'"
                                     ) { result ->
-                                        if (result != "\"handled\"") {
-                                            act.finish()
+                                        when (result) {
+                                            "\"handled\"" -> Unit
+                                            "\"quit\"" -> act.finishAffinity()
+                                            else -> backFallback(act)
                                         }
                                     }
                                 } catch (e: Exception) {
                                     android.util.Log.w("RoostNative", "back bridge failed", e)
-                                    act.finish()
+                                    backFallback(act)
                                 }
                             }
                         }
@@ -1091,6 +1105,22 @@ class RoostNativePlugin : Plugin() {
         val ret = JSObject()
         ret.put("ok", true)
         call.resolve(ret)
+    }
+
+    // Repli retour si le JS du shell est absent ou en erreur :
+    // historique natif de l'onglet visible, sinon fermeture.
+    private fun backFallback(act: android.app.Activity) {
+        try {
+            val wv = lastShownTabId?.let { tabs[it]?.webView }
+            if (wv != null && wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                act.finishAffinity()
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "backFallback failed", e)
+            try { act.finishAffinity() } catch (ignored: Exception) { }
+        }
     }
 
     @PluginMethod

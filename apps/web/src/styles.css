@@ -1238,9 +1238,9 @@ body.tv-mode .home-hero h1 {
 
 .loading-bar {
   height: 2px;
+  width: 0;
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  transform-origin: left;
-  animation: loadbar 1.4s ease-out infinite;
+  transition: width 0.18s ease-out;
   flex-shrink: 0;
 }
 

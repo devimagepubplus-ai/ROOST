@@ -185,10 +185,11 @@ export function setBackHandler(handler: BackHandler | null): void {
 
 /** Installe le pont retour : window.__roostOnBack + enregistrement natif. */
 export function installNativeBackBridge(onQuit: () => void): void {
-  const w = window as unknown as { __roostOnBack?: () => void };
-  w.__roostOnBack = () => {
+  const w = window as unknown as { __roostOnBack?: () => string };
+  w.__roostOnBack = (): string => {
     const handled = backHandler ? backHandler() : false;
     if (!handled) onQuit();
+    return handled ? 'handled' : 'quit';
   };
   if (nativePlugin && !nativeBackRegistered) {
     nativeBackRegistered = true;

@@ -63,6 +63,8 @@ export interface RoostTab {
   title: string;
   favicon?: string;
   loading: boolean;
+  /** Progression de chargement 0-100 (si fournie par la plateforme). */
+  progress?: number;
   canGoBack: boolean;
   canGoForward: boolean;
   isMediaPlayer?: boolean;

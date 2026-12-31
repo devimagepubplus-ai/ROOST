@@ -788,6 +788,7 @@ function tabInfo(id: string): RoostTab | null {
     title: wc.getTitle() || wc.getURL(),
     favicon: favicons.get(id),
     loading: wc.isLoading(),
+    progress: wc.isLoading() ? 0 : 100,
     canGoBack: wc.canGoBack(),
     canGoForward: wc.canGoForward(),
     private: viewPrivate.get(id) ?? false

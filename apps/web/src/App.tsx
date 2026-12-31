@@ -368,6 +368,23 @@ export default function App() {
   // retour = écran précédent, jamais de sortie brutale hors accueil.
   const screenStackRef = useRef<Array<{ tabId: string; url: string }>>([]);
   const suppressPushRef = useRef(false);
+  const justClearedRef = useRef(false);
+
+  // Enregistre un écran visité dans la pile de retour (dédoublonné,
+  // le lecteur vidéo n'est jamais enregistré comme écran).
+  const recordScreen = (tabId: string, url: string) => {
+    if (suppressPushRef.current) {
+      suppressPushRef.current = false;
+      return;
+    }
+    if (!tabId || !url || isPlayerUrl(url)) return;
+    const stack = screenStackRef.current;
+    const top = stack[stack.length - 1];
+    if (!top || top.tabId !== tabId || top.url !== url) {
+      stack.push({ tabId, url });
+      if (stack.length > 40) stack.splice(0, stack.length - 40);
+    }
+  };
   const [panel, setPanel] = useState<Panel>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus>({
@@ -378,6 +395,7 @@ export default function App() {
   const [iframeNonces, setIframeNonces] = useState<Record<string, number>>({});
   const [vpnOpen, setVpnOpen] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
+  const [loadPct, setLoadPct] = useState<number | null>(null);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const nativeFullscreenRef = useRef(false);
 
@@ -433,17 +451,8 @@ export default function App() {
   // Enregistrement des écrans visités (le lecteur n'est jamais un écran)
   useEffect(() => {
     if (!activeTabId || !activeTab?.url) return;
-    if (suppressPushRef.current) {
-      suppressPushRef.current = false;
-      return;
-    }
-    if (isPlayerUrl(activeTab.url)) return;
-    const stack = screenStackRef.current;
-    const top = stack[stack.length - 1];
-    if (!top || top.tabId !== activeTabId || top.url !== activeTab.url) {
-      stack.push({ tabId: activeTabId, url: activeTab.url });
-      if (stack.length > 40) stack.splice(0, stack.length - 40);
-    }
+    recordScreen(activeTabId, activeTab.url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTabId, activeTab?.url]);
   useEffect(() => {
     activeTabIdRef.current = activeTabId;
@@ -472,6 +481,32 @@ export default function App() {
     chromeEligibleRef.current = chromeEligible;
     setChromeVisible(!chromeEligible || chromeForcedByUi);
   }, [chromeEligible, chromeForcedByUi]);
+
+  // Barre de progression déterministe : elle remplit une fois jusqu'au bout
+  // (progression réelle de la plateforme si fournie, sinon rampe douce),
+  // au lieu d'une animation infinie qui redémarre en boucle.
+  useEffect(() => {
+    if (!activeTab?.loading) {
+      setLoadPct((p) => (p !== null && p < 100 ? 100 : p));
+      if (loadPct === null) return;
+      const t = window.setTimeout(() => setLoadPct(null), 300);
+      return () => window.clearTimeout(t);
+    }
+    const t = window.setInterval(() => {
+      const rt = tabsRef.current.find((x) => x.id === activeTabIdRef.current);
+      const real = rt?.progress;
+      setLoadPct((p) => {
+        const cur = p ?? 0;
+        const ramp = Math.min(90, cur + Math.max(1.2, (90 - cur) * 0.08));
+        if (typeof real === 'number' && real > 0) {
+          return Math.max(ramp, Math.min(96, real));
+        }
+        return ramp;
+      });
+    }, 130);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab?.id, activeTab?.loading]);
 
 
   useEffect(() => {
@@ -521,6 +556,7 @@ export default function App() {
           t.id === updated.id ? { ...t, ...updated } : t
         );
       });
+      if (updated.url) recordScreen(updated.id, updated.url);
       const isPrivTab =
         updated.private === true ||
         tabsRef.current.find((t) => t.id === updated.id)?.private === true;
@@ -977,6 +1013,12 @@ export default function App() {
     // 1) Historique propre de la page (navigation dans le site)
     if (tab && !isInternal(tab.url) && tab.canGoBack) {
       suppressPushRef.current = true;
+      const st = screenStackRef.current;
+      while (st.length > 0) {
+        const tp = st[st.length - 1];
+        if (tp.tabId === tab.id && tp.url === tab.url) st.pop();
+        else break;
+      }
       goTabBack(tab.id);
       return true;
     }
@@ -1645,7 +1687,9 @@ export default function App() {
             }}
             onFocus={(e) => {
               setAddressEditing(true);
-              if (activeTab && !isInternal(activeTab.url)) {
+              if (justClearedRef.current) {
+                justClearedRef.current = false;
+              } else if (activeTab && !isInternal(activeTab.url)) {
                 setAddressDraft(activeTab.url);
               }
               requestAnimationFrame(() => e.currentTarget.select());
@@ -1659,6 +1703,27 @@ export default function App() {
             onBlur={() => setAddressEditing(false)}
             aria-label="Barre d'adresse"
           />
+          {addressDraft.length > 0 && (
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 30, height: 30 }}
+              aria-label="Effacer"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                justClearedRef.current = true;
+                setAddressDraft('');
+                addressRef.current?.focus();
+              }}
+              onClick={() => {
+                justClearedRef.current = true;
+                setAddressDraft('');
+                addressRef.current?.focus();
+              }}
+            >
+              <X size={16} />
+            </button>
+          )}
           {addressDraft && !isInternal(addressDraft) && (
             <button
               type="button"
@@ -1709,7 +1774,9 @@ export default function App() {
         </button>
       </div>
 
-      {activeTab?.loading && <div className="loading-bar" />}
+      {loadPct !== null && (
+        <div className="loading-bar" style={{ width: `${loadPct}%` }} />
+      )}
 
       {vpnOpen && (
         <VpnPopover
