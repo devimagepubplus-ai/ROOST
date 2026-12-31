@@ -64,8 +64,10 @@ avec manifests dédiés (`src/mobile/AndroidManifest.xml`,
 ## Phases de migration (chaque phase : build + CI verts avant la suivante)
 
 - **Phase 0 (faite)** : nom de l'app réduit à « ROOST » ; proposition d'architecture (ce document)
-- **Phase 1** : séparation Android en flavors `mobile`/`tv` (manifests, bannière,
-  orientation, CI produisant 2 APK + 2 bundles OTA)
+- **Phase 1 (faite)** : séparation Android en flavors `mobile`/`tv` (manifests
+  dédiés `src/mobile`/`src/tv`, bannière TV 320×180, paysage verrouillé sur TV,
+  CI produisant 2 APK `ROOST-Android-…` / `ROOST-AndroidTV-…` ; bundle OTA web
+  encore partagé entre les deux flavors — l’UI est commune jusqu’à la Phase 3)
 - **Phase 2** : séparation Electron en configs `windows`/`linux` (dossiers de build
   dédiés, métadonnées par OS, chemins `~/.config` sous Linux)
 - **Phase 3** : interfaces dédiées par cible (composants mobile/tv/desktop séparés

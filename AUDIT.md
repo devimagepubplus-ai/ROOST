@@ -1,13 +1,13 @@
 # ROOST Browser — Audit des demandes approuvées
 
-État au 31/12/2026, après les releases `android-test-42` et `desktop-test-29` (v1.0.29).
+État au 31/12/2026, après les releases `android-test-44` et `desktop-test-29` (v1.0.29).
 Site de téléchargement : **https://roost-browser.vercel.app**
 
 ## Demandes approuvées → état
 
 | # | Demande | État |
 |---|---------|------|
-| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android/Android TV (`android-test-42`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-29`), builds CI GitHub Actions pour toutes les plateformes |
+| 1 | Application pour **Android, Windows, Linux et Android TV** | ✅ APK Android (`android-test-44`) + APK Android TV dédié (`ROOST-AndroidTV-1.0.44.apk`) ; Windows (NSIS) et Linux (AppImage + .deb) (`desktop-test-29`), builds CI GitHub Actions pour toutes les plateformes |
 | 2 | Interface façon VYPN : accueil propre (RACCOURCIS, VISITÉS RÉCEMMENT, favicons des sites, mot-marqueur ROOST), sans tuiles ajoutées (YouTube, Twitch, etc.) | ✅ |
 | 3 | Accueil vide : fond sombre uni + grand wordmark centré | ✅ |
 | 4 | Barre mobile : boutons ronds (accueil), pilule URL large, compteur d'onglets, « + », bouclier, « ⋯ » ; URL visible et non tronquée | ✅ |
@@ -37,6 +37,7 @@ Site de téléchargement : **https://roost-browser.vercel.app**
 | 28 | Règle d’or : supprimer tout ce qui n’a pas été explicitement demandé ; macOS/Apple jamais demandé (lien de téléchargement .dmg présent sur le site) | ✅ corrigé (`android-test-34` / `desktop-test-28` v1.0.28) : macOS retiré partout (carte + détection du site, job CI `macos-latest`, script `dist:mac` + config `.dmg` Electron, liens doc) — `desktop-test-28` ne contient que Windows `.exe` + Linux AppImage/.deb ; panneau Diagnostic + journaux `jlog`/`diag` retirés (web, natif Android, Electron) ; boutons bonus du lecteur intégré retirés (vitesse de lecture, image dans l’image, sélecteur de qualité manuel, téléchargement du flux) et CSS associé ; typecheck + build complets OK, runs CI 34/28 verts |
 | 29 | Noms de fichiers officiels, pas « ROOST debug » | ✅ corrigé (`android-test-35` / `desktop-test-29` v1.0.29) : APK `ROOST-Android-1.0.35.apk`, Windows `ROOST-Setup-1.0.29.exe`, Linux `ROOST-1.0.29-x86_64.AppImage` / `ROOST-1.0.29-amd64.deb` ; « Browser » et « debug » retirés des noms d’artefacts (artefacts Electron + copie CI) ; bundle OTA `roost-web.zip` inchangé (nom interne recherché par les installs existantes) ; site/README mis à jour, runs CI 35/29 verts |
 | 30 | Android : l’app se ferme immédiatement à l’ouverture (« l’app contient un bug ») | ✅ corrigé (`android-test-42`) : crash reproduit sur émulateur CI (job `smoke-test` ajouté) — `IllegalStateException: You need to use a Theme.AppCompat theme` dans `MainActivity.onCreate:13` (`setKeepOnScreenCondition`) : le thème de lancement `Theme.SplashScreen` (plateforme, Android 12+) n’est pas un thème AppCompat, exigé par `BridgeActivity` ; corrigé en dérivant `AppTheme.NoActionBarLaunch` de `Theme.AppCompat.DayNight.NoActionBar` (+ attributs splash) ; smoke-test émulateur vert (processus vivant, activité au premier plan) ; les installs existantes doivent installer l’APK manuellement (crash avant tout JS/OTA, signature debug différente à chaque build CI) |
+| 31 | Reprise de la migration d’architecture (Phase 1 : séparation Android Mobile / Android TV) | ✅ fait (`android-test-44`) : flavors Gradle `mobile`/`tv` sur le même code natif ; manifests dédiés — mobile : `LAUNCHER` sans Leanback, tactile requis ; tv : `LEANBACK_LAUNCHER`, bannière 320×180, paysage verrouillé, tactile non requis ; CI produit `ROOST-Android-1.0.44.apk` + `ROOST-AndroidTV-1.0.44.apk` (+ bundle OTA web partagé, l’UI étant encore commune) ; smoke-test émulateur vert sur l’APK mobile ; site : carte Android avec les deux liens, resolver JS distinguant les deux APK |
 
 ## Builds & publication
 
