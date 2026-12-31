@@ -17,6 +17,7 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import * as path from 'node:path';
 import WebSocket from 'ws';
+import { AD_HOSTS } from './adHosts';
 import {
   DEFAULT_SETTINGS,
   detectMediaKind,
@@ -96,6 +97,23 @@ const AD_HOST_PATTERNS = [
   'richpush.com',
   'streamableads'
 ];
+
+// Bloqueur de pub niveau réseau : correspondance par hôte (et ses parents)
+// dans la liste EasyList intégrée (adHosts.ts), en complément des motifs.
+function isAdHostUrl(rawUrl: string): boolean {
+  let host = '';
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  let h = host;
+  while (h.includes('.')) {
+    if (AD_HOSTS.has(h)) return true;
+    h = h.slice(h.indexOf('.') + 1);
+  }
+  return AD_HOSTS.has(h);
+}
 
 let mainWindow: BrowserWindow | null = null;
 let settings: BrowserSettings = loadSettings();
@@ -638,7 +656,11 @@ function configureOneSession(ses: Session): void {
   const seenStreams = new Map<string, number>();
   ses.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
     const url = details.url;
-    if (settings.blockAds && AD_HOST_PATTERNS.some((p) => url.includes(p))) {
+    if (
+      settings.blockAds &&
+      details.resourceType !== 'mainFrame' &&
+      (AD_HOST_PATTERNS.some((p) => url.includes(p)) || isAdHostUrl(url))
+    ) {
       callback({ cancel: true });
       return;
     }

@@ -109,7 +109,8 @@ export interface ProgramAlarm {
  */
 export const MIRROR_GROUPS: string[][] = [
   ['huhu.to', 'huhu.bz'],
-  ['oha.to', 'oha.online', 'oha.cx']
+  ['oha.to', 'oha.online', 'oha.cx'],
+  ['mhub.to', 'mhub.cx', 'mhub.online']
 ];
 
 export function mirrorHostsFor(host: string): string[] {

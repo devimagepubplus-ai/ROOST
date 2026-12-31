@@ -143,6 +143,159 @@ class RoostNativePlugin : Plugin() {
         "mgid.com", "adcash.com", "evadav.com", "richpush.com", "streamableads"
     )
 
+    // --- Bloqueur de pub réseau (liste EasyList intégrée, assets) ---
+    @Volatile private var adHostsCache: Set<String>? = null
+
+    private fun adHostsSet(): Set<String>? {
+        adHostsCache?.let { return it }
+        synchronized(this) {
+            adHostsCache?.let { return it }
+            val loaded: Set<String>? = try {
+                val stream = activity.assets.open("adblock_hosts.txt")
+                stream.bufferedReader().useLines { lines ->
+                    lines.map { it.trim() }.filter { it.isNotEmpty() }.toCollection(HashSet())
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("RoostNative", "adblock_hosts load failed", e)
+                null
+            }
+            adHostsCache = loaded
+            return loaded
+        }
+    }
+
+    private fun isAdHost(host: String?): Boolean {
+        if (host.isNullOrBlank()) return false
+        val set = adHostsSet() ?: return false
+        var h = host.lowercase()
+        while (true) {
+            if (set.contains(h)) return true
+            val idx = h.indexOf('.')
+            if (idx < 0) return false
+            h = h.substring(idx + 1)
+        }
+    }
+
+    // --- Proxy de flux média (sites mHub/IPTV : flux http dans pages https) ---
+    // La WebView refuse les flux http sur les pages https (contenu mixte ou
+    // directives CSP des sites qui forcent le https). On télécharge le flux
+    // nous-mêmes et on le sert au lecteur du site comme réponse locale :
+    // le navigateur ne bloque plus rien et le lecteur démarre.
+    private val mediaExtensions = listOf(
+        ".m3u8", ".mpd", ".mp4", ".m4v", ".m4s", ".ts", ".aac", ".mp3",
+        ".webm", ".mov", ".mkv", ".m4a", ".ogg", ".wav", ".flac"
+    )
+
+    private fun isMediaRequest(request: android.webkit.WebResourceRequest): Boolean {
+        val path = (request.url?.path ?: return false).lowercase()
+        if (mediaExtensions.any { path.endsWith(it) }) return true
+        val accept = request.requestHeaders?.get("Accept")?.lowercase() ?: ""
+        return accept.contains("video/") ||
+            accept.contains("application/vnd.apple.mpegurl") ||
+            accept.contains("application/x-mpegurl") ||
+            accept.contains("application/dash+xml")
+    }
+
+    private fun interceptMedia(request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
+        if (!isMediaRequest(request)) return null
+        val method = request.method?.uppercase()
+        if (method != null && method != "GET" && method != "HEAD") return null
+        val urlObj = request.url ?: return null
+        val urlStr = urlObj.toString()
+        fetchMedia(urlStr, request)?.let { return it }
+        // Le site a peut-être forcé le https (CSP upgrade-insecure-requests)
+        // sur un serveur http seul : retenter la même adresse en http.
+        if (urlObj.scheme == "https") {
+            return fetchMedia("http" + urlStr.substring(5), request)
+        }
+        return null
+    }
+
+    private fun fetchMedia(
+        urlStr: String,
+        request: android.webkit.WebResourceRequest
+    ): android.webkit.WebResourceResponse? {
+        var conn: java.net.HttpURLConnection? = null
+        return try {
+            val c = java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection
+            conn = c
+            c.instanceFollowRedirects = true
+            c.useCaches = false
+            c.connectTimeout = 8000
+            c.readTimeout = 30000
+            val method = request.method?.uppercase() ?: "GET"
+            c.requestMethod = if (method == "HEAD") "HEAD" else "GET"
+            request.requestHeaders?.forEach { (k, v) ->
+                if (!k.equals("Host", true) && !k.equals("Content-Length", true) &&
+                    !k.equals("Connection", true)
+                ) {
+                    try {
+                        c.setRequestProperty(k, v)
+                    } catch (e: Exception) {
+                    }
+                }
+            }
+            if (c.getRequestProperty("User-Agent") == null) {
+                customUserAgent?.let { c.setRequestProperty("User-Agent", it) }
+            }
+            if (c.getRequestProperty("Cookie") == null) {
+                try {
+                    val cookie = android.webkit.CookieManager.getInstance().getCookie(urlStr)
+                    if (!cookie.isNullOrBlank()) c.setRequestProperty("Cookie", cookie)
+                } catch (e: Exception) {
+                }
+            }
+            val code = c.responseCode
+            if (code >= 400) {
+                try {
+                    c.errorStream?.close()
+                } catch (e: Exception) {
+                }
+                c.disconnect()
+                conn = null
+                return null
+            }
+            val stream = c.inputStream
+            val mime = c.contentType?.split(';')?.firstOrNull()?.trim()?.lowercase()
+                ?: mimeFromExtension(urlStr)
+            val encoding =
+                if (mime.startsWith("text/") || mime.contains("mpegurl")) "UTF-8" else null
+            val headers = mutableMapOf<String, String>()
+            for ((k, values) in c.headerFields) {
+                if (k == null) continue
+                val lk = k.lowercase()
+                if (lk == "transfer-encoding" || lk == "connection") continue
+                headers[k] = values.joinToString(", ")
+            }
+            android.webkit.WebResourceResponse(
+                mime, encoding, code, c.responseMessage ?: "", headers, stream
+            )
+        } catch (e: Exception) {
+            android.util.Log.w("RoostNative", "media passthrough failed for $urlStr", e)
+            try {
+                conn?.disconnect()
+            } catch (e2: Exception) {
+            }
+            null
+        }
+    }
+
+    private fun mimeFromExtension(urlStr: String): String {
+        val path = urlStr.substringBefore('?').lowercase()
+        return when {
+            path.endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
+            path.endsWith(".mpd") -> "application/dash+xml"
+            path.endsWith(".ts") -> "video/mp2t"
+            path.endsWith(".mp4") || path.endsWith(".m4v") -> "video/mp4"
+            path.endsWith(".webm") -> "video/webm"
+            path.endsWith(".mp3") -> "audio/mpeg"
+            path.endsWith(".aac") -> "audio/aac"
+            path.endsWith(".m4a") -> "audio/mp4"
+            path.endsWith(".ogg") -> "audio/ogg"
+            else -> "application/octet-stream"
+        }
+    }
+
     private var fullscreenView: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     @Volatile private var fullscreenTabId: String? = null
@@ -299,6 +452,13 @@ class RoostNativePlugin : Plugin() {
         keepAwakeEnabled = call.getBoolean("keepAwake", false) ?: false
         customUserAgent = call.getString("userAgent")?.takeIf { it.isNotBlank() }
         blockAdsEnabled = call.getBoolean("blockAds", false) ?: false
+        if (blockAdsEnabled) {
+            // Précharge la liste EasyList en arrière-plan (54k domaines).
+            try {
+                Thread { adHostsSet() }.start()
+            } catch (e: Exception) {
+            }
+        }
 
         activity.runOnUiThread {
             try {
@@ -1021,12 +1181,22 @@ class RoostNativePlugin : Plugin() {
                 request: android.webkit.WebResourceRequest?
             ): android.webkit.WebResourceResponse? {
                 try {
-                    val url = request?.url?.toString()
-                    if (blockAdsEnabled && url != null && adHostPatterns.any { url.contains(it) }) {
+                    val req = request
+                    val url = req?.url?.toString()
+                    val host = req?.url?.host
+                    val mainFrame = req?.isForMainFrame == true
+                    if (blockAdsEnabled && url != null && !mainFrame &&
+                        (adHostPatterns.any { url.contains(it) } || isAdHost(host))
+                    ) {
                         return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                     }
                     if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                         detectStream(url, lastUrlByTab[id] ?: url)
+                        // Flux média : téléchargé par ROOST et servi au lecteur
+                        // du site (débloque les flux http des pages https, mHub…).
+                        if (mixedContent && req != null && !mainFrame) {
+                            interceptMedia(req)?.let { return it }
+                        }
                     }
                 } catch (e: Exception) {
                     android.util.Log.w("RoostNative", "shouldInterceptRequest failed", e)
