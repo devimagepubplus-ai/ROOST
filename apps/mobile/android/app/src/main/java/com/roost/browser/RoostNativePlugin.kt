@@ -1344,6 +1344,3 @@ class RoostNativePlugin : Plugin() {
         call.resolve(ret)
     }
 }
-solve(ret)
-    }
-}
