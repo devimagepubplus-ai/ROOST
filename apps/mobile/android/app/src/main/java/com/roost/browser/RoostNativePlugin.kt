@@ -176,6 +176,39 @@ class RoostNativePlugin : Plugin() {
         }
     }
 
+    // Hôtes « de confiance » de la session : domaines des pages ouvertes et
+    // hôtes ayant servi un flux. Le bloqueur pub ne doit jamais couper
+    // l'infrastructure d'un site ouvert (EPG, lecteur, segments).
+    private val trustedHosts = mutableSetOf<String>()
+
+    private fun rememberTrustedHost(host: String?) {
+        val h = host?.lowercase()?.takeIf { it.isNotBlank() } ?: return
+        synchronized(trustedHosts) {
+            trustedHosts.add(h)
+            while (trustedHosts.size > 128) {
+                val it = trustedHosts.iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                } else break
+            }
+        }
+    }
+
+    private fun isTrustedHost(host: String?): Boolean {
+        val h = host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+        return synchronized(trustedHosts) {
+            trustedHosts.any { known ->
+                h == known || h.endsWith(".$known") || known.endsWith(".$h")
+            }
+        }
+    }
+
+    private fun isPlaylistPath(path: String?): Boolean {
+        val p = path?.lowercase() ?: return false
+        return p.endsWith(".m3u8") || p.endsWith(".mpd")
+    }
+
     // --- Proxy de flux média (sites mHub/IPTV : flux http dans pages https) ---
     // La WebView refuse les flux http sur les pages https (contenu mixte ou
     // directives CSP des sites qui forcent le https). On télécharge le flux
@@ -197,7 +230,19 @@ class RoostNativePlugin : Plugin() {
     }
 
     private fun interceptMedia(request: android.webkit.WebResourceRequest): android.webkit.WebResourceResponse? {
-        if (!isMediaRequest(request)) return null
+        if (!isMediaRequest(request)) {
+            // Segments sans extension (CDN HLS des sites type mHub) : même
+            // hôte qu'une playlist déjà vue = flux probable, on proxe aussi
+            // (sauf documents/scripts/styles/images évidents, laissés au
+            // navigateur).
+            val path = request.url?.path?.lowercase() ?: return null
+            if (!isTrustedHost(request.url?.host)) return null
+            val denied = listOf(
+                ".html", ".htm", ".js", ".mjs", ".css", ".png", ".jpg", ".jpeg",
+                ".gif", ".svg", ".webp", ".ico", ".woff", ".woff2", ".json"
+            )
+            if (denied.any { path.endsWith(it) }) return null
+        }
         val method = request.method?.uppercase()
         if (method != null && method != "GET" && method != "HEAD") return null
         val urlObj = request.url ?: return null
@@ -1185,8 +1230,23 @@ class RoostNativePlugin : Plugin() {
                     val url = req?.url?.toString()
                     val host = req?.url?.host
                     val mainFrame = req?.isForMainFrame == true
-                    if (blockAdsEnabled && url != null && !mainFrame &&
-                        (adHostPatterns.any { url.contains(it) } || isAdHost(host))
+                    val media = req != null && isMediaRequest(req)
+                    val playlist = isPlaylistPath(req?.url?.path)
+                    // Mémorise les hôtes de confiance AVANT de décider :
+                    // domaine de la page ouverte + hôtes ayant servi un flux.
+                    if (mainFrame || media) rememberTrustedHost(host)
+                    try {
+                        lastUrlByTab[id]?.let { android.net.Uri.parse(it).host }
+                            ?.let { rememberTrustedHost(it) }
+                    } catch (e: Exception) {
+                    }
+                    // Bloqueur pub : jamais sur la navigation principale, jamais
+                    // sur l'infrastructure du site ouvert, jamais sur les
+                    // playlists. Les motifs réseaux pub bloquent même les
+                    // médias ; EasyList ne bloque que le non-média.
+                    if (blockAdsEnabled && url != null && !mainFrame && !playlist &&
+                        !isTrustedHost(host) &&
+                        (adHostPatterns.any { url.contains(it) } || (!media && isAdHost(host)))
                     ) {
                         return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                     }

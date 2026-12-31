@@ -115,6 +115,40 @@ function isAdHostUrl(rawUrl: string): boolean {
   return AD_HOSTS.has(h);
 }
 
+function hostnameOf(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+// Hôtes « de confiance » de la session : domaines des pages ouvertes
+// (navigation principale) et hôtes ayant servi un flux détecté. Le
+// bloqueur pub ne doit jamais couper l'infrastructure d'un site ouvert
+// (EPG, lecteur, segments) — les longues listes type EasyList y touchent
+// sinon (régression : chaînes bloquées sur huhu/oha après le round 62).
+const trustedHosts = new Set<string>();
+
+function rememberTrustedHost(host: string): void {
+  if (!host) return;
+  trustedHosts.add(host);
+  if (trustedHosts.size > 128) {
+    const oldest = trustedHosts.values().next().value;
+    if (oldest) trustedHosts.delete(oldest);
+  }
+}
+
+function isTrustedHost(host: string): boolean {
+  if (!host) return false;
+  for (const known of trustedHosts) {
+    if (host === known || host.endsWith(`.${known}`) || known.endsWith(`.${host}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 let mainWindow: BrowserWindow | null = null;
 let settings: BrowserSettings = loadSettings();
 let settingsPath = '';
@@ -656,15 +690,27 @@ function configureOneSession(ses: Session): void {
   const seenStreams = new Map<string, number>();
   ses.webRequest.onBeforeRequest({ urls: ['*://*/*'] }, (details, callback) => {
     const url = details.url;
+    const host = hostnameOf(url);
+    const kind = detectMediaKind(url);
+    // Mémorise les hôtes de confiance AVANT de décider : domaine de la page
+    // ouverte (navigation principale) et hôtes de flux (playlist détectée).
+    if (details.resourceType === 'mainFrame' || kind) rememberTrustedHost(host);
+    const playlist = kind === 'hls' || kind === 'dash';
+    // Bloqueur pub : jamais sur la navigation principale, jamais sur
+    // l'infrastructure du site ouvert (hôte de confiance), jamais sur les
+    // playlists/flux. Les motifs réseaux pub connus bloquent même les
+    // médias ; la liste EasyList ne bloque que le non-média.
     if (
       settings.blockAds &&
       details.resourceType !== 'mainFrame' &&
-      (AD_HOST_PATTERNS.some((p) => url.includes(p)) || isAdHostUrl(url))
+      !isTrustedHost(host) &&
+      !playlist &&
+      (AD_HOST_PATTERNS.some((p) => url.includes(p)) ||
+        (kind === null && isAdHostUrl(url)))
     ) {
       callback({ cancel: true });
       return;
     }
-    const kind = detectMediaKind(url);
     if (kind && (url.startsWith('http://') || url.startsWith('https://'))) {
       const now = Date.now();
       const last = seenStreams.get(url) ?? 0;
