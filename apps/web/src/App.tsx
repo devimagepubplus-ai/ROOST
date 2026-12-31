@@ -476,6 +476,27 @@ export default function App() {
     (nativeFullscreen || isPlayerUrl(activeTab.url));
 
   const chromeForcedByUi = !!panel || vpnOpen || addressEditing;
+
+  // Bouton alarme visible sur les pages avec flux (sites IPTV) et dans le lecteur
+  const showAlarmButton =
+    !!activeTab &&
+    (isPlayerUrl(activeTab.url) || streams.some((s) => s.pageUrl === activeTab.url));
+
+  const openAlarmForCurrent = () => {
+    if (!activeTab) return;
+    if (isPlayerUrl(activeTab.url)) {
+      const { stream, title } = playerParams(activeTab.url);
+      setAlarmDraft({ title: title || '', streamUrl: stream, pageUrl: stream });
+    } else {
+      const s = streams.find((x) => x.pageUrl === activeTab.url);
+      setAlarmDraft({
+        title: s?.title || activeTab.title || hostOf(activeTab.url),
+        streamUrl: s?.url ?? '',
+        pageUrl: activeTab.url
+      });
+    }
+    setPanel('alarms');
+  };
   useEffect(() => {
     chromeEligibleRef.current = chromeEligible;
     setChromeVisible(!chromeEligible || chromeForcedByUi);
@@ -1747,6 +1768,18 @@ export default function App() {
         >
           <Plus size={21} />
         </button>
+
+        {showAlarmButton && (
+          <button
+            className="icon-btn"
+            data-tv-focus
+            onClick={openAlarmForCurrent}
+            aria-label="Alerte programme pour cette page"
+            title="Alerte programme"
+          >
+            <AlarmClock size={20} />
+          </button>
+        )}
 
         <button
           className={`icon-btn vpn-btn ${tunnelStatus.connected ? 'on' : ''}`}
