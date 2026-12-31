@@ -89,7 +89,7 @@ import logoUrl from './assets/logo.png';
 const HOME_URL = 'roost://home';
 
 function displayAddress(url: string): string {
-  if (isInternal(url)) return '';
+  if (!url || url === 'about:blank' || isInternal(url)) return '';
   try {
     const u = new URL(url);
     const path = u.pathname && u.pathname !== '/' ? u.pathname : '';
@@ -251,7 +251,7 @@ function saveJson(key: string, value: unknown): void {
 
 
 function isInternal(url: string): boolean {
-  return url.startsWith('roost://');
+  return url.startsWith('roost://') || url === 'about:blank';
 }
 
 function isPlayerUrl(url: string): boolean {
@@ -591,11 +591,24 @@ export default function App() {
         const exists = prev.some((t) => t.id === updated.id);
         if (!exists) return prev;
         return prev.map((t) =>
-          t.id === updated.id ? { ...t, ...updated } : t
+          t.id === updated.id
+            ? {
+                ...t,
+                ...updated,
+                // Une WebView peut transitoirement rapporter about:blank
+                // pendant un chargement : ne jamais écraser la vraie URL
+                // de l'onglet (sinon "about:blank" s'affiche dans le champ).
+                url:
+                  updated.url && updated.url !== 'about:blank'
+                    ? updated.url
+                    : t.url
+              }
+            : t
         );
       });
-      if (updated.url) recordScreen(updated.id, updated.url);
-      if (updated.url) {
+      if (updated.url && updated.url !== 'about:blank')
+        recordScreen(updated.id, updated.url);
+      if (updated.url && updated.url !== 'about:blank') {
         setMirrorFailed((m) =>
           m && m.tabId === updated.id && updated.url !== m.url ? null : m
         );

@@ -886,7 +886,9 @@ class RoostNativePlugin : Plugin() {
     private fun notifyTab(id: String, loading: Boolean? = null) {
         val tab = tabs[id] ?: return
         val wv = tab.webView
-        wv.url?.let { if (it.isNotBlank()) lastUrlByTab[id] = it }
+        wv.url?.let {
+            if (it.isNotBlank() && it != "about:blank") lastUrlByTab[id] = it
+        }
         val o = JSObject()
         o.put("id", id)
         val rawUrl = wv.url ?: ""
@@ -931,7 +933,7 @@ class RoostNativePlugin : Plugin() {
         return object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                if (!url.isNullOrBlank()) lastUrlByTab[id] = url
+                if (!url.isNullOrBlank() && url != "about:blank") lastUrlByTab[id] = url
                 try {
                     view?.evaluateJavascript(notifyShimScript, null)
                 } catch (e: Exception) {
@@ -1000,7 +1002,8 @@ class RoostNativePlugin : Plugin() {
                 android.util.Log.w("RoostNative", "RenderProcessGone tab=$id, recréation")
                 try {
                     val tab = tabs[id]
-                    val url = tab?.webView?.url ?: "about:blank"
+                    val url = tab?.webView?.url?.takeIf { it != "about:blank" }
+                        ?: lastUrlByTab[id] ?: "about:blank"
                     val oldParams = tab?.webView?.layoutParams
                     tab?.webView?.let {
                         (it.parent as? ViewGroup)?.removeView(it)
@@ -1339,5 +1342,8 @@ class RoostNativePlugin : Plugin() {
         val ret = JSObject()
         ret.put("ok", ok)
         call.resolve(ret)
+    }
+}
+solve(ret)
     }
 }

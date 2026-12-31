@@ -59,6 +59,7 @@ let settingsPath = '';
 
 const views = new Map<string, BrowserView>();
 const favicons = new Map<string, string>();
+const lastRealUrlByTab = new Map<string, string>();
 let activeViewId: string | null = null;
 let lastBounds: ViewBounds = { x: 0, y: 0, width: 0, height: 0 };
 let keepAwakeBlockerId: number | null = null;
@@ -808,10 +809,19 @@ function tabInfo(id: string): RoostTab | null {
   const view = views.get(id);
   if (!view) return null;
   const wc = view.webContents;
+  // La vue peut transitoirement être sur about:blank (chargement, échec) :
+  // rapporter la dernière vraie URL plutôt que "about:blank" à l'interface.
+  const rawUrl = wc.getURL();
+  let url = rawUrl;
+  if (rawUrl && rawUrl !== 'about:blank') {
+    lastRealUrlByTab.set(id, rawUrl);
+  } else {
+    url = lastRealUrlByTab.get(id) ?? '';
+  }
   return {
     id,
-    url: wc.getURL(),
-    title: wc.getTitle() || wc.getURL(),
+    url,
+    title: wc.getTitle() || url,
     favicon: favicons.get(id),
     loading: wc.isLoading(),
     progress: wc.isLoading() ? 0 : 100,
@@ -1180,6 +1190,7 @@ function registerIpc(): void {
       const wasActive = activeViewId === id;
       views.delete(id);
       favicons.delete(id);
+      lastRealUrlByTab.delete(id);
       viewPrivate.delete(id);
       if (wasActive && mainWindow) {
         mainWindow.setBrowserView(null as unknown as BrowserView);
