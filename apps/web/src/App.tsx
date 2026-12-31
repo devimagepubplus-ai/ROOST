@@ -2652,6 +2652,14 @@ function SettingsPanel(props: {
             on={settings.blockAds}
             onToggle={() => onChange({ blockAds: !settings.blockAds })}
           />
+          <SettingRow
+            title="Autoriser les flux HTTP non chiffrés"
+            desc="Laisse les pages HTTPS charger leurs flux vidéo en http (sites de streaming). Sur ordinateur, redémarrez l'app après changement."
+            on={settings.allowMixedContent}
+            onToggle={() =>
+              onChange({ allowMixedContent: !settings.allowMixedContent })
+            }
+          />
         </div>
 
         <div className="setting-group">

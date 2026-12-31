@@ -356,9 +356,12 @@ class RoostNativePlugin : Plugin() {
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.textZoom = 100
         s.mediaPlaybackRequiresUserGesture = !autoplayEnabled
-        // Contenu mixte HTTP/HTTPS définitivement autorisé (flux IPTV/streaming)
+        // Contenu mixte HTTP/HTTPS : autorisé si le réglage utilisateur est
+        // actif (défaut), sinon mode compatibilité du système.
         @Suppress("DEPRECATION")
-        s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        s.mixedContentMode =
+            if (mixedContent) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            else WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         customUserAgent?.let { s.userAgentString = it }
         try {
             CookieManager.getInstance().setAcceptCookie(true)

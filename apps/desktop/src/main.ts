@@ -101,6 +101,15 @@ let mainWindow: BrowserWindow | null = null;
 let settings: BrowserSettings = loadSettings();
 let settingsPath = '';
 
+// Contenu mixte HTTP/HTTPS : la préférence webPreferences seule est ignorée
+// par les Chromium récents (Electron 31) — le commutateur en ligne de
+// commande ci-dessous fait foi. À poser avant l'événement 'ready'.
+// (Un changement du réglage en cours de session prend effet au prochain
+// lancement ; le retrait des directives CSP, lui, est immédiat.)
+if (settings.allowMixedContent) {
+  app.commandLine.appendSwitch('allow-running-insecure-content');
+}
+
 const views = new Map<string, BrowserView>();
 const favicons = new Map<string, string>();
 const lastRealUrlByTab = new Map<string, string>();
@@ -580,6 +589,34 @@ function configureOneSession(ses: Session): void {
         if (real) delete headers[real];
       }
     }
+    if (settings.allowMixedContent) {
+      // Retire les directives qui forcent les sous-ressources http en https :
+      // les serveurs de flux sont souvent en http seul, la mise à niveau
+      // échoue alors et le lecteur du site affiche « contenu mixte bloqué ».
+      for (const real of [
+        lower['content-security-policy'],
+        lower['content-security-policy-report-only']
+      ]) {
+        if (!real) continue;
+        const cleaned = headers[real]
+          .map((value) =>
+            value
+              .split(';')
+              .map((d) => d.trim())
+              .filter((d) => {
+                const name = d.split(/\s+/)[0]?.toLowerCase() ?? '';
+                return (
+                  name !== 'upgrade-insecure-requests' &&
+                  name !== 'block-all-mixed-content'
+                );
+              })
+              .join('; ')
+          )
+          .filter((v) => v.length > 0);
+        if (cleaned.length > 0) headers[real] = cleaned;
+        else delete headers[real];
+      }
+    }
     if (settings.injectCors) {
       const set = (name: string, value: string) => {
         const existing = lower[name];
@@ -978,8 +1015,8 @@ function createView(id: string, url: string, isPrivate = false): BrowserView {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
-      // Contenu mixte HTTP/HTTPS définitivement autorisé (flux IPTV/streaming)
-      allowRunningInsecureContent: true,
+      // Contenu mixte HTTP/HTTPS selon le réglage utilisateur (flux IPTV)
+      allowRunningInsecureContent: settings.allowMixedContent,
       autoplayPolicy: settings.autoplay
         ? 'no-user-gesture-required'
         : 'user-gesture-required'
@@ -1148,8 +1185,8 @@ function createWindow(): BrowserWindow {
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      // Le shell héberge le lecteur interne : contenu mixte toujours autorisé
-      allowRunningInsecureContent: true
+      // Le shell héberge le lecteur interne : contenu mixte selon le réglage
+      allowRunningInsecureContent: settings.allowMixedContent
     }
   });
   mainWindow = win;
