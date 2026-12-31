@@ -24,12 +24,14 @@ check_app() {
     echo "::error::[$label] Crash au demarrage: $CRASH"
     return 1
   fi
-  adb exec-out screencap -p > /tmp/shot.png || true
-  NON_DARK=$(python3 /tmp/pngcheck.py 2>/dev/null || echo "?")
+  adb shell svc power stayon true || true
+  adb shell screencap -p /sdcard/roost-shot.png || true
+  adb pull /sdcard/roost-shot.png /tmp/shot.png || true
+  NON_DARK=$(python3 .github/scripts/pngcheck.py 2>/dev/null || echo "?echec-python")
   echo "::notice::[$label] pixels clairs pour mille: $NON_DARK"
   case "$NON_DARK" in
-    ''|0|1|2)
-      echo "::error::[$label] ecran quasi uniforme apres demarrage (UI non rendue?)"
+    ''|0|1|2|\?*)
+      echo "::error::[$label] ecran quasi uniforme ou capture illisible apres demarrage (UI non rendue?)"
       return 1
       ;;
   esac
