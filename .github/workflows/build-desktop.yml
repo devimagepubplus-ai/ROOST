@@ -153,6 +153,8 @@ jobs:
           # permitted ») ce qui fige le Chromium packagé au démarrage :
           # on relâche la restriction pour la durée du job.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          echo "::warning::DIAG userns=$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo inconnu)"
+          ls -la squashfs-root/chrome-sandbox 2>/dev/null | sed 's/^/::warning::DIAG /' || true
           pkill -f remote-debugging-port || true
           ok=0
           for attempt in 1 2; do

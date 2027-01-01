@@ -203,6 +203,11 @@ async function main() {
     '--disable-dev-shm-usage',
     `--user-data-dir=${userData}`
   );
+  // Packagé : pas de zygote. Sur les runners Ubuntu 24.04 récents, la
+  // création de namespaces du zygote est refusée (AppArmor) et le binaire
+  // packagé reste muet avant l'ouverture du port DevTools (--single-process
+  // contourne aussi les sous-processus sandboxés). Test uniquement.
+  if (packaged) args.push('--no-zygote', '--single-process');
   if (process.platform !== 'linux') args.push('--ozone-platform=headless');
   console.log(`[smoke] lancement : ${bin} ${args.join(' ')}`);
 
