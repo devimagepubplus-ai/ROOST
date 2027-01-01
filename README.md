@@ -90,11 +90,11 @@ ROOST_RENDERER_URL=http://localhost:5173 npm run dev -w @roost/desktop   # termi
 - **Android TV (APK)** :
   https://github.com/devimagepubplus-ai/ROOST/releases/download/android-test-64/ROOST-AndroidTV-1.0.64.apk
 - **Windows (installeur .exe)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-53/ROOST-Setup-1.0.53.exe
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-60/ROOST-Setup-1.0.60.exe
 - **Linux (AppImage portable)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-53/ROOST-1.0.53-x86_64.AppImage
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-60/ROOST-1.0.60-x86_64.AppImage
 - **Linux (paquet .deb)** :
-  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-53/ROOST-1.0.53-amd64.deb
+  https://github.com/devimagepubplus-ai/ROOST/releases/download/desktop-test-60/ROOST-1.0.60-amd64.deb
 - **Toutes les versions** : https://github.com/devimagepubplus-ai/ROOST/releases
 
 > Le dépôt est **public** : les téléchargements directs fonctionnent sans
