@@ -148,6 +148,11 @@ jobs:
           # alors que l'app fonctionne (smoke non-packagé et Windows verts
           # à chaque fois) : un second essai absorbe ce bruit d'environnement.
           # Une vraie panne échoue aux deux essais et fait échouer le job.
+          # Ubuntu 24.04 des runners restreint les user-namespaces via
+          # AppArmor (« Failed to move to new namespace: Operation not
+          # permitted ») ce qui fige le Chromium packagé au démarrage :
+          # on relâche la restriction pour la durée du job.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           pkill -f remote-debugging-port || true
           ok=0
           for attempt in 1 2; do
